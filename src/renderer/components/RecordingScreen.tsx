@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react';
-import { CameraPreview } from './CameraPreview';
+import { CameraSessionLayout } from './CameraSessionLayout';
+import { BoothButton } from './ui/BoothButton';
 
 interface RecordingScreenProps {
   videoStream: MediaStream | null;
+  audioLevel: number;
   remainingSeconds: number;
   onStop: () => void;
 }
@@ -15,28 +17,31 @@ function formatRemainingTime(totalSeconds: number): string {
 
 export function RecordingScreen({
   videoStream,
+  audioLevel,
   remainingSeconds,
   onStop
 }: RecordingScreenProps): ReactElement {
+  const formattedTime = formatRemainingTime(remainingSeconds);
+
   return (
-    <main className="min-h-screen bg-slate-900 p-6 text-white">
-      <div className="mx-auto flex max-w-5xl flex-col gap-5">
-        <CameraPreview stream={videoStream} className="rounded" />
-        <div className="flex items-center justify-between text-2xl">
-          <span className="flex items-center gap-2 text-red-400">
-            <span className="h-4 w-4 rounded-full bg-red-500" aria-hidden="true" />
-            REC
-          </span>
-          <span aria-live="polite">{formatRemainingTime(remainingSeconds)}</span>
+    <CameraSessionLayout
+      videoStream={videoStream}
+      audioLevel={audioLevel}
+      isRecording
+      remainingTime={formattedTime}
+      controls={(
+        <div className="camera-control-bar">
+          <div className="recording-summary">
+            <span className="record-dot" aria-hidden="true" />
+            <strong>Recording</strong>
+            <span aria-live="polite">{formattedTime} remaining</span>
+          </div>
+          <BoothButton className="finish-button" onClick={onStop}>
+            <span className="stop-icon" aria-hidden="true" />
+            Finish
+          </BoothButton>
         </div>
-        <button
-          type="button"
-          className="self-center rounded bg-red-600 px-10 py-4 text-xl font-semibold hover:bg-red-500"
-          onClick={onStop}
-        >
-          Stop
-        </button>
-      </div>
-    </main>
+      )}
+    />
   );
 }

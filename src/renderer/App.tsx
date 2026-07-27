@@ -4,6 +4,7 @@ import type { AppSettings } from '../shared/types';
 import { EndScreen } from './components/EndScreen';
 import { ErrorScreen } from './components/ErrorScreen';
 import { IdleScreen } from './components/IdleScreen';
+import { LoadingScreen } from './components/LoadingScreen';
 import { ReadyScreen } from './components/ReadyScreen';
 import { RecordingScreen } from './components/RecordingScreen';
 import { SetupScreen } from './components/SetupScreen';
@@ -260,9 +261,10 @@ export function App(): ReactElement {
 
   if (!settings) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-slate-900">
-        <p>{settingsError ?? 'Loading settings...'}</p>
-      </main>
+      <LoadingScreen
+        message={settingsError ?? 'Loading settings'}
+        isError={settingsError !== null}
+      />
     );
   }
 
@@ -299,7 +301,12 @@ export function App(): ReactElement {
   }
 
   if (appView.state === 'idle') {
-    return <IdleScreen onStart={() => dispatch({ type: 'BEGIN_SESSION' })} />;
+    return (
+      <IdleScreen
+        maximumDurationSeconds={settings.maximumDurationSeconds}
+        onStart={() => dispatch({ type: 'BEGIN_SESSION' })}
+      />
+    );
   }
 
   if (appView.state === 'ready') {
@@ -308,7 +315,6 @@ export function App(): ReactElement {
         videoStream={streams.videoStream}
         audioLevel={audioLevel}
         onStartRecording={handleStartRecording}
-        onCancel={() => dispatch({ type: 'CANCEL_SESSION' })}
       />
     );
   }
@@ -317,6 +323,7 @@ export function App(): ReactElement {
     return (
       <RecordingScreen
         videoStream={streams.videoStream}
+        audioLevel={audioLevel}
         remainingSeconds={remainingSeconds}
         onStop={() => stopRecording('manual')}
       />

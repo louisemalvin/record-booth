@@ -3,16 +3,48 @@ import type { ReactElement } from 'react';
 interface MicrophoneMeterProps {
   level: number;
   showLabel?: boolean;
+  compact?: boolean;
 }
 
-export function MicrophoneMeter({ level, showLabel = false }: MicrophoneMeterProps): ReactElement {
+const COMPACT_BAR_THRESHOLDS = [8, 22, 38, 56, 76];
+
+export function MicrophoneMeter({
+  level,
+  showLabel = false,
+  compact = false
+}: MicrophoneMeterProps): ReactElement {
   const percentage = Math.round(Math.min(1, Math.max(0, level)) * 100);
+  const hasUsefulLevel = percentage >= 12;
+
+  if (compact) {
+    return (
+      <div
+        className={`microphone-compact${hasUsefulLevel ? ' is-good' : ''}`}
+        role="meter"
+        aria-label={`Microphone level ${hasUsefulLevel ? 'good' : 'quiet'}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percentage}
+      >
+        <span>Mic</span>
+        <span className="microphone-bars" aria-hidden="true">
+          {COMPACT_BAR_THRESHOLDS.map((threshold) => (
+            <i
+              key={threshold}
+              className={percentage >= threshold ? 'is-active' : ''}
+            />
+          ))}
+        </span>
+        <span>{hasUsefulLevel ? 'Good' : 'Quiet'}</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full">
-      {showLabel ? <div className="mb-1 text-sm font-medium">Microphone level</div> : null}
+    <div className="microphone-meter">
+      {showLabel ? <div className="microphone-label">Microphone level</div> : null}
       <div
-        className="h-4 w-full overflow-hidden rounded bg-slate-200"
+        className="microphone-track"
         role="meter"
         aria-label="Microphone level"
         aria-valuemin={0}
@@ -20,7 +52,7 @@ export function MicrophoneMeter({ level, showLabel = false }: MicrophoneMeterPro
         aria-valuenow={percentage}
       >
         <div
-          className="h-full bg-green-500 transition-[width] duration-75"
+          className="microphone-level"
           style={{ width: `${percentage}%` }}
         />
       </div>

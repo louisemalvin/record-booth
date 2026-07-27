@@ -1,9 +1,14 @@
 import type { ReactElement } from 'react';
+import { GrainOverlay } from './ui/GrainOverlay';
 
 export function ErrorScreen(): ReactElement {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-900 p-6 text-center text-white">
-      <p className="text-3xl">Please ask the organiser for help.</p>
+    <main className="booth-screen error-screen">
+      <GrainOverlay />
+      <section>
+        <p className="error-kicker">Out of service</p>
+        <h1>Please ask the organiser for help.</h1>
+      </section>
     </main>
   );
 }

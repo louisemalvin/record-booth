@@ -18,15 +18,6 @@ describe('app reducer', () => {
     ]);
   });
 
-  it('cancels a ready session back to idle', () => {
-    const ready = appReducer(
-      appReducer(initialAppViewState, { type: 'START_BOOTH' }),
-      { type: 'BEGIN_SESSION' }
-    );
-
-    expect(appReducer(ready, { type: 'CANCEL_SESSION' }).state).toBe('idle');
-  });
-
   it('returns to setup for organiser control', () => {
     const recording = appReducer(
       appReducer(
