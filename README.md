@@ -49,10 +49,14 @@ Selected device IDs, audio processing options, output directory, and maximum dur
 The guest flow is:
 
 ```text
-Setup -> Idle -> Ready -> Recording -> End -> Idle
+Setup -> Start -> Ready -> Recording -> Thank you -> Start
 ```
 
-Recording starts immediately. The preview is mirrored only with CSS, while saved WebM video is unmirrored. Recordings contain tracks from the separately selected webcam and microphone.
+The warm start screen introduces the video booth and uses an `L&A` token as the single start control. The token advances to the teal camera screen, where the guest checks their framing and microphone level. Recording begins only after they select `I'm ready`. The flow has no guest-facing back action.
+
+During recording, the guest sees the remaining time, microphone feedback, and a Finish control. The saved-message screen confirms success and returns to Start after five seconds.
+
+The preview is mirrored only with CSS, while saved WebM video is unmirrored. Recordings contain tracks from the separately selected webcam and microphone. Camera and microphone streams are managed independently, so changing a microphone or audio-processing setting does not restart the camera preview.
 
 The organiser shortcut is:
 
@@ -70,8 +74,7 @@ Save failures are logged by the main process and shown as technical setup errors
 
 ## Known prototype limitations
 
-- Physical webcam, USB microphone, Linux permission, reconnect, and long repeated-session testing must be completed on the intended kiosk hardware.
-- The interface is intentionally functional and minimally styled.
+- The camera, microphone, device-switch, recording, and local-save paths have been exercised on development hardware. Reconnect, long repeated-session, and event-day testing still need to be completed on the intended kiosk hardware.
 - Recordings remain WebM. There is no MP4 conversion, playback, retake, delete, gallery, upload, or backup flow.
 - Save failures are retained in the running process where possible, but there is no crash recovery after the application exits.
 - The organiser shortcut is handled by the Electron window and is not a system-wide global shortcut.
