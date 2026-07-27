@@ -1,10 +1,9 @@
 import type { ReactElement } from 'react';
-import { CameraSessionLayout } from './CameraSessionLayout';
+import { RecordingPrompts } from './RecordingPrompts';
 import { BoothButton } from './ui/BoothButton';
 
 interface RecordingScreenProps {
-  videoStream: MediaStream | null;
-  audioLevel: number;
+  prompts: readonly string[];
   remainingSeconds: number;
   onStop: () => void;
 }
@@ -16,32 +15,27 @@ function formatRemainingTime(totalSeconds: number): string {
 }
 
 export function RecordingScreen({
-  videoStream,
-  audioLevel,
+  prompts,
   remainingSeconds,
   onStop
 }: RecordingScreenProps): ReactElement {
   const formattedTime = formatRemainingTime(remainingSeconds);
 
   return (
-    <CameraSessionLayout
-      videoStream={videoStream}
-      audioLevel={audioLevel}
-      isRecording
-      remainingTime={formattedTime}
-      controls={(
-        <div className="camera-control-bar">
-          <div className="recording-summary">
-            <span className="record-dot" aria-hidden="true" />
-            <strong>Recording</strong>
-            <span aria-live="polite">{formattedTime} remaining</span>
-          </div>
-          <BoothButton className="finish-button" onClick={onStop}>
-            <span className="stop-icon" aria-hidden="true" />
-            Finish
-          </BoothButton>
-        </div>
-      )}
-    />
+    <aside className="camera-control-rail recording-control-rail">
+      <div className="guest-heart-rule" aria-hidden="true">
+        <span />
+        <i>♥</i>
+        <span />
+      </div>
+      <strong className="rail-timer" aria-live="polite">
+        {formattedTime}
+      </strong>
+      {prompts.length > 0 ? <RecordingPrompts prompts={prompts} /> : null}
+      <BoothButton className="finish-button" onClick={onStop}>
+        <span className="stop-icon" aria-hidden="true" />
+        Finish
+      </BoothButton>
+    </aside>
   );
 }

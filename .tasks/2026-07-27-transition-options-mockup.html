@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Record Booth Transition Options</title>
+  <style>
+    :root {
+      --canvas: #f4efe5;
+      --paper: #fffdf8;
+      --paper-muted: #ece7dc;
+      --ink: #282b26;
+      --muted: #656e61;
+      --moss: #63745d;
+      --moss-strong: #53654d;
+      --sage: #d1d9cb;
+      --sage-strong: #a9b7a2;
+      --amber: #b77927;
+      --viewfinder: #17201a;
+      --border: #d7d0c3;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    main {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      max-width: 720px;
+      margin: 0;
+      color: var(--moss-strong);
+      font-family: Georgia, serif;
+      font-size: clamp(38px, 6vw, 68px);
+      font-weight: 500;
+      line-height: .95;
+    }
+
+    header p {
+      max-width: 360px;
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    article {
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--paper);
+      box-shadow: 0 10px 30px rgb(40 43 38 / .08);
+    }
+
+    .option-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      margin: 0;
+      color: var(--moss-strong);
+      font-size: 18px;
+    }
+
+    .tag {
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: #dfe6d8;
+      color: var(--moss-strong);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .demo {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border: 8px solid var(--sage);
+      border-radius: 12px;
+      background: var(--paper);
+      box-shadow: inset 0 0 0 1px var(--sage-strong);
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 8%;
+      padding: 8%;
+      background: linear-gradient(110deg, var(--paper), var(--canvas));
+    }
+
+    .scene-camera { visibility: hidden; }
+    .demo[data-scene="camera"] .scene-start { visibility: hidden; }
+    .demo[data-scene="camera"] .scene-camera { visibility: visible; }
+
+    .copy strong {
+      display: block;
+      color: var(--moss-strong);
+      font-family: "Arial Narrow", Arial, sans-serif;
+      font-size: clamp(24px, 4vw, 48px);
+      line-height: .82;
+      text-transform: uppercase;
+    }
+
+    .copy strong span {
+      display: block;
+      margin-top: .18em;
+      color: var(--amber);
+    }
+
+    .copy small {
+      display: block;
+      margin-top: 18px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .coin {
+      width: min(44%, 112px);
+      aspect-ratio: 1;
+      justify-self: center;
+      border: 4px solid #8d5a1c;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 25%, #f3dfb5, var(--amber) 72%);
+      box-shadow: 0 8px 0 #855018;
+    }
+
+    .preview {
+      height: 78%;
+      border: 5px solid var(--border);
+      border-radius: 8px;
+      background:
+        linear-gradient(rgb(23 32 26 / .2), rgb(23 32 26 / .2)),
+        radial-gradient(circle at 52% 40%, #7f8b79, var(--viewfinder));
+    }
+
+    .ready {
+      color: var(--moss-strong);
+      font-family: "Arial Narrow", Arial, sans-serif;
+      font-size: clamp(28px, 5vw, 58px);
+      font-weight: 700;
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    .overlay { position: absolute; z-index: 5; pointer-events: none; }
+
+    .curtain .left,
+    .curtain .right {
+      top: 0;
+      bottom: 0;
+      width: 51%;
+      background: linear-gradient(90deg, var(--sage), var(--sage-strong));
+    }
+    .curtain .left { left: 0; transform: translateX(-100%); }
+    .curtain .right { right: 0; transform: translateX(100%) scaleX(-1); }
+    .curtain.playing .left { animation: curtain-left 640ms ease-in-out both; }
+    .curtain.playing .right { animation: curtain-right 640ms ease-in-out both; }
+
+    .shutter .top,
+    .shutter .bottom {
+      left: 0;
+      right: 0;
+      height: 51%;
+      background: linear-gradient(var(--sage), var(--sage-strong));
+    }
+    .shutter .top { top: 0; transform: translateY(-100%); }
+    .shutter .bottom { bottom: 0; transform: translateY(100%) rotate(180deg); }
+    .shutter.playing .top { animation: shutter-top 620ms ease-in-out both; }
+    .shutter.playing .bottom { animation: shutter-bottom 620ms ease-in-out both; }
+
+    .paper .sheet {
+      inset: -6%;
+      background:
+        linear-gradient(90deg, transparent 0 5%, rgb(40 43 38 / .12) 7%, transparent 10%),
+        var(--paper);
+      box-shadow: -14px 0 30px rgb(40 43 38 / .14);
+      transform: translateX(-110%) rotate(-2deg);
+    }
+    .paper.playing .sheet { animation: paper-sweep 660ms cubic-bezier(.65, 0, .35, 1) both; }
+
+    .iris .disc {
+      inset: -45%;
+      border-radius: 50%;
+      background: var(--viewfinder);
+      transform: scale(0);
+    }
+    .iris.playing .disc { animation: iris-close 640ms ease-in-out both; }
+
+    .wash .flash {
+      inset: 0;
+      background: var(--paper);
+      opacity: 0;
+    }
+    .wash.playing .flash { animation: exposure-wash 460ms ease-in-out both; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .controls p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    button {
+      flex: 0 0 auto;
+      min-width: 86px;
+      padding: 10px 15px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--moss);
+      color: #fffaf0;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    button:hover { background: var(--moss-strong); }
+
+    @keyframes curtain-left {
+      0%, 100% { transform: translateX(-100%); }
+      43%, 57% { transform: translateX(0); }
+    }
+    @keyframes curtain-right {
+      0%, 100% { transform: translateX(100%) scaleX(-1); }
+      43%, 57% { transform: translateX(0) scaleX(-1); }
+    }
+    @keyframes shutter-top {
+      0%, 100% { transform: translateY(-100%); }
+      43%, 57% { transform: translateY(0); }
+    }
+    @keyframes shutter-bottom {
+      0%, 100% { transform: translateY(100%) rotate(180deg); }
+      43%, 57% { transform: translateY(0) rotate(180deg); }
+    }
+    @keyframes paper-sweep {
+      0% { transform: translateX(-110%) rotate(-2deg); }
+      48%, 58% { transform: translateX(0) rotate(0); }
+      100% { transform: translateX(110%) rotate(2deg); }
+    }
+    @keyframes iris-close {
+      0%, 100% { transform: scale(0); }
+      44%, 58% { transform: scale(1); }
+    }
+    @keyframes exposure-wash {
+      0%, 100% { opacity: 0; }
+      44%, 56% { opacity: 1; }
+    }
+
+    @media (max-width: 760px) {
+      header { align-items: start; flex-direction: column; }
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .overlay { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Booth transition studies</h1>
+      <p>Each demo switches from the welcome screen to the camera while the moving layer fully covers the scene change.</p>
+    </header>
+
+    <section class="grid">
+      <article>
+        <div class="option-head"><h2>1. Sage curtain</h2><span class="tag">Recommended</span></div>
+        <div class="demo curtain" data-duration="640">
+          <div class="scene scene-start"><div class="copy"><strong>Video<span>Booth</span></strong><small>Leave a message for the couple.</small></div><div class="coin"></div></div>
+          <div class="scene scene-camera"><div class="preview"></div><div class="ready">Ready?</div></div>
+          <div class="overlay left"></div><div class="overlay right"></div>
+        </div>
+        <div class="controls"><p>Two pale-sage panels meet in the middle, then reveal the next scene.</p><button type="button">Play</button></div>
+      </article>
+
+      <article>
+        <div class="option-head"><h2>2. Vertical shutter</h2></div>
+        <div class="demo shutter" data-duration="620">
+          <div class="scene scene-start"><div class="copy"><strong>Video<span>Booth</span></strong><small>Leave a message for the couple.</small></div><div class="coin"></div></div>
+          <div class="scene scene-camera"><div class="preview"></div><div class="ready">Ready?</div></div>
+          <div class="overlay top"></div><div class="overlay bottom"></div>
+        </div>
+        <div class="controls"><p>Top and bottom panels close like a camera shutter, then reopen.</p><button type="button">Play</button></div>
+      </article>
+
+      <article>
+        <div class="option-head"><h2>3. Paper sweep</h2></div>
+        <div class="demo paper" data-duration="660">
+          <div class="scene scene-start"><div class="copy"><strong>Video<span>Booth</span></strong><small>Leave a message for the couple.</small></div><div class="coin"></div></div>
+          <div class="scene scene-camera"><div class="preview"></div><div class="ready">Ready?</div></div>
+          <div class="overlay sheet"></div>
+        </div>
+        <div class="controls"><p>A warm-ivory sheet passes over the machine like a physical card.</p><button type="button">Play</button></div>
+      </article>
+
+      <article>
+        <div class="option-head"><h2>4. Camera iris</h2></div>
+        <div class="demo iris" data-duration="640">
+          <div class="scene scene-start"><div class="copy"><strong>Video<span>Booth</span></strong><small>Leave a message for the couple.</small></div><div class="coin"></div></div>
+          <div class="scene scene-camera"><div class="preview"></div><div class="ready">Ready?</div></div>
+          <div class="overlay disc"></div>
+        </div>
+        <div class="controls"><p>A dark circular mask closes and opens. Strongest camera reference.</p><button type="button">Play</button></div>
+      </article>
+
+      <article>
+        <div class="option-head"><h2>5. Exposure wash</h2></div>
+        <div class="demo wash" data-duration="460">
+          <div class="scene scene-start"><div class="copy"><strong>Video<span>Booth</span></strong><small>Leave a message for the couple.</small></div><div class="coin"></div></div>
+          <div class="scene scene-camera"><div class="preview"></div><div class="ready">Ready?</div></div>
+          <div class="overlay flash"></div>
+        </div>
+        <div class="controls"><p>A warm exposure flash hides the switch. Fastest and least theatrical.</p><button type="button">Play</button></div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll('article').forEach((article) => {
+      const demo = article.querySelector('.demo');
+      const button = article.querySelector('button');
+      let timer;
+
+      button.addEventListener('click', () => {
+        clearTimeout(timer);
+        demo.classList.remove('playing');
+        demo.dataset.scene = 'start';
+        void demo.offsetWidth;
+        demo.classList.add('playing');
+
+        const duration = Number(demo.dataset.duration);
+        timer = setTimeout(() => {
+          demo.dataset.scene = 'camera';
+        }, duration / 2);
+
+        setTimeout(() => {
+          demo.classList.remove('playing');
+        }, duration);
+      });
+    });
+  </script>
+</body>
+</html>

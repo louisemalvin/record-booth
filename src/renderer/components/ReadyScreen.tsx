@@ -1,28 +1,43 @@
 import type { ReactElement } from 'react';
-import { CameraSessionLayout } from './CameraSessionLayout';
+import { Video } from 'lucide-react';
+import { MicrophoneMeter } from './MicrophoneMeter';
+import { RecordingPrompts } from './RecordingPrompts';
 import { BoothButton } from './ui/BoothButton';
 
 interface ReadyScreenProps {
-  videoStream: MediaStream | null;
   audioLevel: number;
+  showPrompts: boolean;
+  prompts: readonly string[];
+  onRevealPrompts: () => void;
   onStartRecording: () => void;
+  onShufflePrompts: () => void;
 }
 
 export function ReadyScreen({
-  videoStream,
   audioLevel,
-  onStartRecording
+  showPrompts,
+  prompts,
+  onRevealPrompts,
+  onStartRecording,
+  onShufflePrompts
 }: ReadyScreenProps): ReactElement {
   return (
-    <CameraSessionLayout
-      videoStream={videoStream}
-      audioLevel={audioLevel}
-      controls={(
-        <div className="camera-control-bar">
-          <h1 className="ready-heading">Ready?</h1>
-          <BoothButton onClick={onStartRecording}>I&apos;m ready</BoothButton>
-        </div>
-      )}
-    />
+    <aside className="camera-control-rail ready-control-rail">
+      <h1 className="ready-heading">Before you begin</h1>
+      <section className="ready-card">
+        <RecordingPrompts
+          isRevealed={showPrompts}
+          prompts={prompts}
+          onReveal={onRevealPrompts}
+          onShuffle={onShufflePrompts}
+        />
+        <div className="ready-card-divider" aria-hidden="true" />
+        <MicrophoneMeter level={audioLevel} distanceCheck />
+        <BoothButton onClick={onStartRecording}>
+          <Video aria-hidden="true" className="start-record-icon" />
+          Start recording
+        </BoothButton>
+      </section>
+    </aside>
   );
 }

@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useReducer, useState, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ReactElement
+} from 'react';
+import { flushSync } from 'react-dom';
 import { clampMaximumDuration } from '../shared/settings';
 import type { AppSettings } from '../shared/types';
+import { CameraSessionLayout } from './components/CameraSessionLayout';
 import { EndScreen } from './components/EndScreen';
 import { ErrorScreen } from './components/ErrorScreen';
 import { IdleScreen } from './components/IdleScreen';
@@ -13,9 +22,11 @@ import { useMediaDevices } from './hooks/useMediaDevices';
 import { useMediaStreams, type MediaTrackKind } from './hooks/useMediaStreams';
 import { useMicrophoneLevel } from './hooks/useMicrophoneLevel';
 import { type StopReason, useRecorder } from './hooks/useRecorder';
+import { drawRecordingPrompts } from './recording-prompts';
 import { appReducer, initialAppViewState } from './state/app-reducer';
 
 const END_SCREEN_DURATION_SECONDS = 5;
+const GUEST_SHUTTER_HALF_DURATION_MS = 300;
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -30,6 +41,57 @@ export function App(): ReactElement {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [organiserError, setOrganiserError] = useState<string | null>(null);
+  const [showSessionPrompts, setShowSessionPrompts] = useState(false);
+  const [sessionPrompts, setSessionPrompts] = useState<string[]>(() =>
+    drawRecordingPrompts()
+  );
+  const guestTransitionSwitchTimer = useRef<number | null>(null);
+  const guestTransitionFinishTimer = useRef<number | null>(null);
+
+  const runGuestTransition = useCallback(
+    (update: () => void): void => {
+      const reduceMotion =
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+      if (reduceMotion) {
+        update();
+        return;
+      }
+
+      const root = document.documentElement;
+
+      if (root.dataset.guestTransition) {
+        return;
+      }
+
+      root.dataset.guestTransition = 'closing';
+      guestTransitionSwitchTimer.current = window.setTimeout(() => {
+        flushSync(update);
+        root.dataset.guestTransition = 'opening';
+        guestTransitionSwitchTimer.current = null;
+
+        guestTransitionFinishTimer.current = window.setTimeout(() => {
+          delete root.dataset.guestTransition;
+          guestTransitionFinishTimer.current = null;
+        }, GUEST_SHUTTER_HALF_DURATION_MS);
+      }, GUEST_SHUTTER_HALF_DURATION_MS);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (guestTransitionSwitchTimer.current !== null) {
+        window.clearTimeout(guestTransitionSwitchTimer.current);
+      }
+
+      if (guestTransitionFinishTimer.current !== null) {
+        window.clearTimeout(guestTransitionFinishTimer.current);
+      }
+
+      delete document.documentElement.dataset.guestTransition;
+    };
+  }, []);
 
   const [endedTrack, setEndedTrack] = useState<MediaTrackKind | null>(null);
   const handleTrackEndedWithState = useCallback((kind: MediaTrackKind): void => {
@@ -183,13 +245,33 @@ export function App(): ReactElement {
     }
   }, [settings, streams.audioStream, streams.videoStream]);
 
+  const handleBeginSession = useCallback((): void => {
+    runGuestTransition(() => {
+      setShowSessionPrompts(false);
+      dispatch({ type: 'BEGIN_SESSION' });
+    });
+  }, [runGuestTransition]);
+
+  const handleShufflePrompts = useCallback((): void => {
+    setSessionPrompts((currentPrompts) =>
+      drawRecordingPrompts(Math.random, currentPrompts)
+    );
+  }, []);
+
+  const handleRevealPrompts = useCallback((): void => {
+    setSessionPrompts(drawRecordingPrompts());
+    setShowSessionPrompts(true);
+  }, []);
+
   const handleStopRequested = useCallback((reason: StopReason): void => {
     if (reason === 'organiser-exit') {
       return;
     }
 
-    dispatch({ type: 'STOP_RECORDING' });
-  }, []);
+    runGuestTransition(() => {
+      dispatch({ type: 'STOP_RECORDING' });
+    });
+  }, [runGuestTransition]);
 
   const handleRecorderError = useCallback((message: string): void => {
     dispatch({ type: 'FAIL', message });
@@ -242,8 +324,10 @@ export function App(): ReactElement {
   }, [appView.state, endedTrack, stopRecording]);
 
   const handleEndComplete = useCallback((): void => {
-    dispatch({ type: 'END_COMPLETE' });
-  }, []);
+    runGuestTransition(() => {
+      dispatch({ type: 'END_COMPLETE' });
+    });
+  }, [runGuestTransition]);
   const endRemainingSeconds = useCountdown(
     appView.state === 'end' ? END_SCREEN_DURATION_SECONDS : 0,
     handleEndComplete
@@ -303,29 +387,37 @@ export function App(): ReactElement {
   if (appView.state === 'idle') {
     return (
       <IdleScreen
-        maximumDurationSeconds={settings.maximumDurationSeconds}
-        onStart={() => dispatch({ type: 'BEGIN_SESSION' })}
+        onStart={handleBeginSession}
       />
     );
   }
 
-  if (appView.state === 'ready') {
-    return (
-      <ReadyScreen
-        videoStream={streams.videoStream}
-        audioLevel={audioLevel}
-        onStartRecording={handleStartRecording}
-      />
-    );
-  }
+  if (appView.state === 'ready' || appView.state === 'recording') {
+    const isRecording = appView.state === 'recording';
 
-  if (appView.state === 'recording') {
     return (
-      <RecordingScreen
+      <CameraSessionLayout
         videoStream={streams.videoStream}
         audioLevel={audioLevel}
-        remainingSeconds={remainingSeconds}
-        onStop={() => stopRecording('manual')}
+        isRecording={isRecording}
+        controls={
+          isRecording ? (
+            <RecordingScreen
+              prompts={showSessionPrompts ? sessionPrompts : []}
+              remainingSeconds={remainingSeconds}
+              onStop={() => stopRecording('manual')}
+            />
+          ) : (
+            <ReadyScreen
+              audioLevel={audioLevel}
+              showPrompts={showSessionPrompts}
+              prompts={sessionPrompts}
+              onRevealPrompts={handleRevealPrompts}
+              onStartRecording={handleStartRecording}
+              onShufflePrompts={handleShufflePrompts}
+            />
+          )
+        }
       />
     );
   }
