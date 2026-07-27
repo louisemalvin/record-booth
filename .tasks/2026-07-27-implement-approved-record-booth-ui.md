@@ -75,12 +75,19 @@ Implement the reviewed keepsake-arcade interface across the Electron booth while
 
 ## Status
 
-Ready for implementation.
+Complete.
 
 ## Handoff Notes
 
-- Next exact step: Run `task-ready`, select this task with `work-context`, then initialize Git and commit the baseline.
-- Files changed: This task artifact and the reviewed Lavish mockup.
-- Commands run: `work-context`, `task-init`.
-- Errors encountered: Git is not initialized in the project directory.
-- Verification evidence: Visual direction reviewed interactively in `.tasks/2026-07-27-record-booth-ui-direction.html`.
+- Next exact step: Run repeated-session and reconnect checks on the event kiosk hardware.
+- Files changed: Offline fonts and package metadata; renderer tokens and shared UI; guest, setup, loading, and error screens; independent media stream handling; README; task artifacts.
+- Commands run: `npm install`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run package`, `git diff --check`, `npm start`.
+- Errors encountered: Microphone changes initially reopened the camera. Camera and audio acquisition are now independent. Forge reports the existing `inlineDynamicImports` deprecation warning. Package audit reports existing dependency vulnerabilities.
+- Verification evidence:
+  - 7 tests pass across 3 files; lint, typecheck, packaging, and whitespace checks pass.
+  - Start and Ready were reviewed with the live camera at 2560x1440 and 1024x768.
+  - Recording and End were reviewed at 1440x900; End was also reviewed at 1024x768.
+  - Setup was reviewed with the live camera and microphone at 1440x900.
+  - A microphone switch to another input and back preserved the same live camera track while video time continued advancing.
+  - Live recordings completed and saved locally through the Electron save queue.
+  - Checkpoints: `b5ada7c`, `85d1399`, `1286de9`, `acd729f`, `5249bb6`, `137165e`.
