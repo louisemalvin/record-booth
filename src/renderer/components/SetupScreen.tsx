@@ -4,6 +4,9 @@ import { MAXIMUM_DURATION_SECONDS, MINIMUM_DURATION_SECONDS } from '../../shared
 import type { VideoTrackDetails } from '../hooks/useMediaStreams';
 import { CameraPreview } from './CameraPreview';
 import { MicrophoneMeter } from './MicrophoneMeter';
+import { BoothButton } from './ui/BoothButton';
+import { BoothReadout } from './ui/BoothReadout';
+import { GrainOverlay } from './ui/GrainOverlay';
 
 interface SetupScreenProps {
   settings: AppSettings;
@@ -46,33 +49,56 @@ export function SetupScreen({
 }: SetupScreenProps): ReactElement {
   const resolution = videoDetails?.width && videoDetails.height
     ? `${videoDetails.width} × ${videoDetails.height}`
-    : 'No active camera';
-  const frameRate = videoDetails?.frameRate ? ` @ ${Math.round(videoDetails.frameRate)} fps` : '';
+    : 'No camera';
+  const frameRate = videoDetails?.frameRate
+    ? `${Math.round(videoDetails.frameRate)} fps`
+    : 'Waiting';
 
   return (
-    <main className="min-h-screen bg-slate-50 p-6 text-slate-900">
-      <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
-        <section>
-          <h1 className="mb-4 text-2xl font-semibold">Wedding Message Booth - Setup</h1>
-          <div className="overflow-hidden rounded border border-slate-300 bg-slate-900">
+    <main className="booth-screen setup-screen">
+      <GrainOverlay />
+
+      <div className="setup-layout">
+        <header className="setup-header">
+          <div>
+            <p>Organiser</p>
+            <h1>Booth setup</h1>
+          </div>
+          <span>Ctrl + Shift + Alt + Q exits kiosk mode</span>
+        </header>
+
+        <section className="setup-preview-column" aria-labelledby="preview-heading">
+          <div className="setup-section-heading">
+            <div>
+              <span>Live check</span>
+              <h2 id="preview-heading">Camera and microphone</h2>
+            </div>
+            <div className="setup-readouts">
+              <BoothReadout label="Resolution" value={resolution} />
+              <BoothReadout label="Frame rate" value={frameRate} />
+            </div>
+          </div>
+
+          <div className="setup-preview-frame">
             <CameraPreview stream={videoStream} />
           </div>
-          <p className="mt-2 text-sm text-slate-600">
-            Active camera: {resolution}{frameRate}
-          </p>
-          <div className="mt-4">
+
+          <div className="setup-microphone">
             <MicrophoneMeter level={audioLevel} showLabel />
           </div>
         </section>
 
-        <section className="space-y-5 rounded border border-slate-300 bg-white p-5">
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="video-device">
-              Webcam
-            </label>
+        <section className="booth-surface setup-settings" aria-labelledby="settings-heading">
+          <div className="setup-settings-heading">
+            <span>Configuration</span>
+            <h2 id="settings-heading">Guest session</h2>
+          </div>
+
+          <div className="setup-field-group">
+            <label htmlFor="video-device">Webcam</label>
             <select
               id="video-device"
-              className="w-full rounded border border-slate-300 p-2"
+              className="booth-field"
               value={settings.videoDeviceId}
               onChange={(event) => onVideoDeviceChange(event.target.value)}
             >
@@ -85,13 +111,11 @@ export function SetupScreen({
             </select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="audio-device">
-              Microphone
-            </label>
+          <div className="setup-field-group">
+            <label htmlFor="audio-device">Microphone</label>
             <select
               id="audio-device"
-              className="w-full rounded border border-slate-300 p-2"
+              className="booth-field"
               value={settings.audioDeviceId}
               onChange={(event) => onAudioDeviceChange(event.target.value)}
             >
@@ -104,9 +128,9 @@ export function SetupScreen({
             </select>
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-medium">Audio processing</legend>
-            <label className="flex items-center gap-2 text-sm">
+          <fieldset className="setup-checkboxes">
+            <legend>Audio processing</legend>
+            <label>
               <input
                 type="checkbox"
                 checked={settings.echoCancellation}
@@ -114,7 +138,7 @@ export function SetupScreen({
               />
               Echo cancellation
             </label>
-            <label className="flex items-center gap-2 text-sm">
+            <label>
               <input
                 type="checkbox"
                 checked={settings.noiseSuppression}
@@ -122,7 +146,7 @@ export function SetupScreen({
               />
               Noise suppression
             </label>
-            <label className="flex items-center gap-2 text-sm">
+            <label>
               <input
                 type="checkbox"
                 checked={settings.autoGainControl}
@@ -132,21 +156,22 @@ export function SetupScreen({
             </label>
           </fieldset>
 
-          <div>
-            <div className="mb-1 text-sm font-medium">Output folder</div>
-            <p className="mb-2 break-all rounded bg-slate-100 p-2 text-sm">{settings.outputDirectory}</p>
-            <button
-              type="button"
-              className="rounded border border-slate-400 px-3 py-2 text-sm hover:bg-slate-100"
+          <div className="setup-field-group">
+            <span className="setup-field-label">Output folder</span>
+            <p className="setup-output-path">{settings.outputDirectory}</p>
+            <BoothButton
+              variant="secondary"
+              size="compact"
               onClick={onChooseOutputDirectory}
             >
-              Choose Folder
-            </button>
+              Choose folder
+            </BoothButton>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="maximum-duration">
-              Maximum recording duration (seconds)
+          <div className="setup-field-group">
+            <label htmlFor="maximum-duration">
+              Maximum duration
+              <span>seconds</span>
             </label>
             <input
               id="maximum-duration"
@@ -154,7 +179,7 @@ export function SetupScreen({
               min={MINIMUM_DURATION_SECONDS}
               max={MAXIMUM_DURATION_SECONDS}
               step={1}
-              className="w-full rounded border border-slate-300 p-2"
+              className="booth-field"
               value={settings.maximumDurationSeconds}
               onChange={(event) => {
                 const value = Number(event.target.value);
@@ -166,30 +191,28 @@ export function SetupScreen({
             />
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="rounded border border-slate-400 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50"
+          {technicalError ? (
+            <p className="setup-error" role="alert">
+              {technicalError}
+            </p>
+          ) : null}
+
+          <div className="setup-actions">
+            <BoothButton
+              variant="secondary"
+              size="compact"
               onClick={onRefreshDevices}
               disabled={isLoadingDevices}
             >
               {isLoadingDevices ? 'Refreshing...' : 'Refresh devices'}
-            </button>
-            <button
-              type="button"
-              className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            </BoothButton>
+            <BoothButton
               onClick={onStartBooth}
               disabled={isLoadingDevices || isLoadingStreams || !videoStream}
             >
-              Start Booth
-            </button>
+              {isLoadingStreams ? 'Opening devices...' : 'Start booth'}
+            </BoothButton>
           </div>
-
-          {technicalError ? (
-            <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-              {technicalError}
-            </p>
-          ) : null}
         </section>
       </div>
     </main>

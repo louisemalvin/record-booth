@@ -39,7 +39,7 @@ export function CameraPreview({
       autoPlay
       playsInline
       muted
-      className={`aspect-video w-full bg-black object-contain ${className}`}
+      className={`camera-preview ${className}`}
       style={mirror ? { transform: 'scaleX(-1)' } : undefined}
     />
   );
