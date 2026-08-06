@@ -3,6 +3,9 @@ import type { AppSettings } from './types';
 export const DEFAULT_MAXIMUM_DURATION_SECONDS = 120;
 export const MINIMUM_DURATION_SECONDS = 10;
 export const MAXIMUM_DURATION_SECONDS = 600;
+export const DEFAULT_MICROPHONE_GAIN_DB = 6;
+export const MINIMUM_MICROPHONE_GAIN_DB = -6;
+export const MAXIMUM_MICROPHONE_GAIN_DB = 18;
 
 export function createDefaultSettings(defaultOutputDirectory = ''): AppSettings {
   return {
@@ -12,7 +15,8 @@ export function createDefaultSettings(defaultOutputDirectory = ''): AppSettings 
     maximumDurationSeconds: DEFAULT_MAXIMUM_DURATION_SECONDS,
     echoCancellation: false,
     noiseSuppression: false,
-    autoGainControl: false
+    autoGainControl: false,
+    microphoneGainDb: DEFAULT_MICROPHONE_GAIN_DB
   };
 }
 
@@ -24,6 +28,17 @@ export function clampMaximumDuration(value: number): number {
   return Math.min(
     MAXIMUM_DURATION_SECONDS,
     Math.max(MINIMUM_DURATION_SECONDS, Math.round(value))
+  );
+}
+
+export function clampMicrophoneGainDb(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_MICROPHONE_GAIN_DB;
+  }
+
+  return Math.min(
+    MAXIMUM_MICROPHONE_GAIN_DB,
+    Math.max(MINIMUM_MICROPHONE_GAIN_DB, Math.round(value))
   );
 }
 
@@ -59,6 +74,11 @@ export function normalizeSettings(
     autoGainControl:
       typeof candidate.autoGainControl === 'boolean'
         ? candidate.autoGainControl
-        : defaults.autoGainControl
+        : defaults.autoGainControl,
+    microphoneGainDb: clampMicrophoneGainDb(
+      typeof candidate.microphoneGainDb === 'number'
+        ? candidate.microphoneGainDb
+        : defaults.microphoneGainDb
+    )
   };
 }

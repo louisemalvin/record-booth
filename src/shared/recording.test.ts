@@ -8,6 +8,10 @@ describe('recording format selection', () => {
     );
   });
 
+  it('prefers the lower-overhead VP8 encoder for kiosk reliability', () => {
+    expect(PREFERRED_MIME_TYPES[0]).toBe('video/webm;codecs=vp8,opus');
+  });
+
   it('returns null when no preferred format is supported', () => {
     expect(selectSupportedMimeType(() => false)).toBeNull();
   });

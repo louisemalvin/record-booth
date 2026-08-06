@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  MEDIA_STREAM_OPEN_TIMEOUT_MS,
+  createVideoTrackConstraints,
+  requestMediaStreamWithTimeout
+} from './media-stream';
+
+function createFakeStream() {
+  const stop = vi.fn();
+  const stream = {
+    getTracks: () => [{ stop }]
+  } as unknown as MediaStream;
+
+  return { stream, stop };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('requestMediaStreamWithTimeout', () => {
+  it('returns a stream that opens before the deadline', async () => {
+    const { stream, stop } = createFakeStream();
+
+    await expect(
+      requestMediaStreamWithTimeout(() => Promise.resolve(stream))
+    ).resolves.toBe(stream);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('rejects a wedged request and stops a stream that arrives late', async () => {
+    vi.useFakeTimers();
+    const { stream, stop } = createFakeStream();
+    let resolveRequest: ((value: MediaStream) => void) | undefined;
+    const request = new Promise<MediaStream>((resolve) => {
+      resolveRequest = resolve;
+    });
+    const result = requestMediaStreamWithTimeout(() => request);
+    const rejection = expect(result).rejects.toThrow(
+      `Media device did not open within ${MEDIA_STREAM_OPEN_TIMEOUT_MS} ms.`
+    );
+
+    await vi.advanceTimersByTimeAsync(MEDIA_STREAM_OPEN_TIMEOUT_MS);
+    await rejection;
+    resolveRequest?.(stream);
+    await Promise.resolve();
+
+    expect(stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createVideoTrackConstraints', () => {
+  it('uses the selected device with the preferred capture profile', () => {
+    expect(createVideoTrackConstraints('camera-1', false)).toEqual({
+      deviceId: { exact: 'camera-1' },
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      aspectRatio: { ideal: 16 / 9 },
+      frameRate: { ideal: 30, max: 30 }
+    });
+  });
+
+  it('caps recovery capture width while keeping a broadly compatible height', () => {
+    expect(createVideoTrackConstraints('camera-1', true)).toEqual({
+      deviceId: { exact: 'camera-1' },
+      width: { ideal: 640, max: 640 },
+      height: { ideal: 360, max: 480 },
+      aspectRatio: { ideal: 16 / 9 },
+      frameRate: { ideal: 30, max: 30 }
+    });
+  });
+});

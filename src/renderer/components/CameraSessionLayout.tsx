@@ -1,39 +1,43 @@
 import type { ReactElement, ReactNode } from 'react';
 import { CameraPreview } from './CameraPreview';
 import { GuestMachineShell } from './GuestMachineShell';
-import { MicrophoneMeter } from './MicrophoneMeter';
 
 interface CameraSessionLayoutProps {
   videoStream: MediaStream | null;
-  audioLevel: number;
   controls: ReactNode;
-  isRecording?: boolean;
+  isRecoveringCamera?: boolean;
+  onVideoChecking?: () => void;
+  onVideoHealthy?: () => void;
+  onVideoStalled?: () => void;
 }
 
 export function CameraSessionLayout({
   videoStream,
-  audioLevel,
   controls,
-  isRecording = false
+  isRecoveringCamera = false,
+  onVideoChecking,
+  onVideoHealthy,
+  onVideoStalled
 }: CameraSessionLayoutProps): ReactElement {
   return (
     <GuestMachineShell className="camera-session-screen">
       <div className="camera-session-layout">
         <div className="camera-stage">
-          <CameraPreview stream={videoStream} className="camera-stage-video" />
-          <div className="camera-safe-frame" aria-hidden="true" />
-
-          {isRecording ? (
-            <div className="recording-badge" aria-label="Recording">
-              <span className="record-dot" aria-hidden="true" />
-              REC
+          <CameraPreview
+            stream={videoStream}
+            className="camera-stage-video"
+            onChecking={onVideoChecking}
+            onHealthy={onVideoHealthy}
+            onStalled={onVideoStalled}
+          />
+          {isRecoveringCamera ? (
+            <div className="camera-recovery-status" role="status">
+              <span aria-hidden="true" />
+              Reopening camera
             </div>
           ) : null}
-
-          {isRecording ? <MicrophoneMeter level={audioLevel} compact /> : null}
+          {controls}
         </div>
-
-        {controls}
       </div>
     </GuestMachineShell>
   );

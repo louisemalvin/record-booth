@@ -23,6 +23,7 @@ interface UseRecorderOptions {
   onStopRequested: (reason: StopReason) => void;
   onError: (message: string) => void;
   onSaveError: (message: string) => void;
+  onSaved: (filename: string) => void;
 }
 
 interface RecorderState {
@@ -45,7 +46,8 @@ export function useRecorder({
   maximumDurationSeconds,
   onStopRequested,
   onError,
-  onSaveError
+  onSaveError,
+  onSaved
 }: UseRecorderOptions): RecorderController {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const sessionRef = useRef<RecordingSession | null>(null);
@@ -82,12 +84,12 @@ export function useRecorder({
           const result = await window.booth.saveRecording(payload);
 
           if (!result.accepted) {
-            retainedFailedRecordingsRef.current.push(payload);
             onSaveError(result.error ?? 'The recording could not be accepted for saving.');
             return;
           }
 
           session.chunks.length = 0;
+          onSaved(result.filename ?? 'recording.webm');
         } catch (saveError) {
           if (payload) {
             retainedFailedRecordingsRef.current.push(payload);
@@ -96,7 +98,7 @@ export function useRecorder({
         }
       })();
     },
-    [onSaveError]
+    [onSaveError, onSaved]
   );
 
   const stop = useCallback(
@@ -221,7 +223,6 @@ export function useRecorder({
 
       return true;
     } catch (startError) {
-      recordingStream.getTracks().forEach((track) => track.stop());
       onError(`The media recorder could not start: ${describeError(startError)}`);
       return false;
     }

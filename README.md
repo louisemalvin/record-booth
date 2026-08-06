@@ -36,27 +36,30 @@ npm run make
 
 1. Start the app and grant temporary camera and microphone access if requested.
 2. Select the webcam and microphone independently.
-3. Speak while watching the microphone meter.
-4. Confirm the mirrored 16:9 camera preview and active resolution.
-5. Choose an output folder, or use the default `~/Videos/Wedding Message Booth` path.
-6. Set the maximum recording duration from 10 to 600 seconds. The default is 120 seconds.
-7. Select `Start Booth` after the output folder validates successfully.
+3. Speak at guest distance while watching the processed microphone meter.
+4. Adjust microphone gain until normal speech reads `Voice level is good` without clipping.
+5. Confirm the mirrored 16:9 camera preview and active resolution.
+6. Choose an output folder, or use the default `~/Videos/Wedding Message Booth` path.
+7. Set the maximum recording duration from 10 to 600 seconds. The default is 120 seconds.
+8. Select `Start Booth` after the output folder validates successfully.
 
-Selected device IDs, audio processing options, output directory, and maximum duration are stored as JSON in Electron's application data directory.
+Selected device IDs, audio processing options, microphone gain, output directory, and maximum duration are stored as JSON in Electron's application data directory.
 
 ## Guest flow and kiosk control
 
 The guest flow is:
 
 ```text
-Setup -> Start -> Ready -> Recording -> Thank you -> Start
+Setup -> Start -> Ready -> Recording -> Saving -> Thank you -> Start
 ```
 
-The warm start screen introduces the video booth and uses an `L&A` token as the single start control. The token advances to the teal camera screen, where the guest checks their framing and microphone level. Recording begins only after they select `I'm ready`. The flow has no guest-facing back action.
+The warm start screen introduces the video booth and uses an `L&A` token as the single start control. The token advances to the camera viewfinder, where the guest checks framing and speaking level. Recording begins with the red recording control. The flow has no guest-facing back action.
 
-During recording, the guest sees the remaining time, microphone feedback, and a Finish control. The saved-message screen confirms success and returns to Start after five seconds.
+During recording, the guest sees the remaining time, microphone feedback, and a Finish control. A short Saving state holds the flow until the final file is durably written. The saved-message screen then confirms success and returns to Start after five seconds.
 
-The preview is mirrored only with CSS, while saved WebM video is unmirrored. Recordings contain tracks from the separately selected webcam and microphone. Camera and microphone streams are managed independently, so changing a microphone or audio-processing setting does not restart the camera preview.
+The preview is mirrored only with CSS, while saved WebM video is unmirrored. Recordings combine the selected camera track with the processed microphone track. The audio engine applies an 80 Hz high-pass filter, configurable input gain, compression, and dBFS metering without monitoring sound through the speakers. Camera and microphone source streams remain independent.
+
+The mounted camera preview watches decoded frame delivery. A stalled or ended camera gets a bounded reopen attempt, while repeated failures move the booth to an organiser recovery path. Capture defaults to 1280 x 720 at up to 30 fps and prefers VP8 to reduce sustained kiosk encoding load.
 
 The organiser shortcut is:
 
@@ -68,13 +71,15 @@ The shortcut exits kiosk mode and returns to Setup. If a recording is active, it
 
 ## Storage
 
-Recordings are saved as uniquely named WebM files in the selected output directory. The Electron main process owns directory validation, settings persistence, filename generation, and a sequential in-memory save queue. Normal disk writes do not block the End screen or the next guest session.
+Recordings are saved as uniquely named WebM files in the selected output directory. The Electron main process owns directory validation, settings persistence, filename generation, and a sequential in-memory save queue. Each recording is written to a temporary file, synced, and atomically renamed before the success screen appears.
 
-Save failures are logged by the main process and shown as technical setup errors when the organiser returns to Setup. Full crash recovery across application restarts is outside this prototype.
+Save failures are logged by the main process, retained in memory while the process remains open, and routed to an organiser-visible error instead of a false success screen. After the organiser fixes or changes the output folder, `Start Booth` retries retained recordings before admitting another guest. Full crash recovery across application restarts remains outside this prototype.
+
+The full hardware soak, microphone calibration, storage fault, and event-day procedure is in [docs/event-day-reliability.md](docs/event-day-reliability.md).
 
 ## Known prototype limitations
 
-- The camera, microphone, device-switch, recording, and local-save paths have been exercised on development hardware. Reconnect, long repeated-session, and event-day testing still need to be completed on the intended kiosk hardware.
+- Hardware-specific camera, USB, acoustic, thermal, and long-session behavior must still pass the documented soak on the intended event laptop.
 - Recordings remain WebM. There is no MP4 conversion, playback, retake, delete, gallery, upload, or backup flow.
 - Save failures are retained in the running process where possible, but there is no crash recovery after the application exits.
 - The organiser shortcut is handled by the Electron window and is not a system-wide global shortcut.

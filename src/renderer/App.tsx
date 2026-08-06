@@ -7,7 +7,11 @@ import {
   type ReactElement
 } from 'react';
 import { flushSync } from 'react-dom';
-import { clampMaximumDuration } from '../shared/settings';
+import {
+  DEFAULT_MICROPHONE_GAIN_DB,
+  clampMaximumDuration,
+  clampMicrophoneGainDb
+} from '../shared/settings';
 import type { AppSettings } from '../shared/types';
 import { CameraSessionLayout } from './components/CameraSessionLayout';
 import { EndScreen } from './components/EndScreen';
@@ -16,17 +20,28 @@ import { IdleScreen } from './components/IdleScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ReadyScreen } from './components/ReadyScreen';
 import { RecordingScreen } from './components/RecordingScreen';
+import { SavingScreen } from './components/SavingScreen';
 import { SetupScreen } from './components/SetupScreen';
+import {
+  decideCameraRecovery
+} from './camera-recovery';
+import { useAudioEngine } from './hooks/useAudioEngine';
 import { useCountdown } from './hooks/useCountdown';
 import { useMediaDevices } from './hooks/useMediaDevices';
 import { useMediaStreams, type MediaTrackKind } from './hooks/useMediaStreams';
-import { useMicrophoneLevel } from './hooks/useMicrophoneLevel';
 import { type StopReason, useRecorder } from './hooks/useRecorder';
-import { drawRecordingPrompts } from './recording-prompts';
+import {
+  drawRecordingPrompts,
+  reshuffleRecordingPrompts
+} from './recording-prompts';
 import { appReducer, initialAppViewState } from './state/app-reducer';
 
 const END_SCREEN_DURATION_SECONDS = 5;
 const GUEST_SHUTTER_HALF_DURATION_MS = 300;
+
+type SaveOutcome =
+  | { status: 'saved'; filename: string }
+  | { status: 'failed'; message: string };
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -42,11 +57,19 @@ export function App(): ReactElement {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [organiserError, setOrganiserError] = useState<string | null>(null);
   const [showSessionPrompts, setShowSessionPrompts] = useState(false);
+  const [isRecoveringCamera, setIsRecoveringCamera] = useState(false);
+  const [isVideoHealthy, setIsVideoHealthy] = useState(false);
+  const [recordingInterrupted, setRecordingInterrupted] = useState(false);
+  const [saveOutcome, setSaveOutcome] = useState<SaveOutcome | null>(null);
+  const [lockedSessionPrompts, setLockedSessionPrompts] = useState<string[]>([]);
   const [sessionPrompts, setSessionPrompts] = useState<string[]>(() =>
     drawRecordingPrompts()
   );
   const guestTransitionSwitchTimer = useRef<number | null>(null);
   const guestTransitionFinishTimer = useRef<number | null>(null);
+  const cameraRecoveryRetryTimer = useRef<number | null>(null);
+  const cameraRecoveryAttempts = useRef<number[]>([]);
+  const handledCameraError = useRef<string | null>(null);
 
   const runGuestTransition = useCallback(
     (update: () => void): void => {
@@ -87,6 +110,10 @@ export function App(): ReactElement {
 
       if (guestTransitionFinishTimer.current !== null) {
         window.clearTimeout(guestTransitionFinishTimer.current);
+      }
+
+      if (cameraRecoveryRetryTimer.current !== null) {
+        window.clearTimeout(cameraRecoveryRetryTimer.current);
       }
 
       delete document.documentElement.dataset.guestTransition;
@@ -136,8 +163,12 @@ export function App(): ReactElement {
     autoGainControl: settings?.autoGainControl ?? false,
     onTrackEnded: handleTrackEndedWithState
   });
+  const restartMediaStream = streams.restart;
 
-  const audioLevel = useMicrophoneLevel(streams.audioStream);
+  const audioEngine = useAudioEngine(
+    streams.audioStream,
+    settings?.microphoneGainDb ?? DEFAULT_MICROPHONE_GAIN_DB
+  );
 
   const persistSettings = useCallback(async (nextSettings: AppSettings): Promise<void> => {
     setSettings(nextSettings);
@@ -189,6 +220,8 @@ export function App(): ReactElement {
       const nextValue =
         key === 'maximumDurationSeconds'
           ? clampMaximumDuration(Number(value))
+          : key === 'microphoneGainDb'
+            ? clampMicrophoneGainDb(Number(value))
           : value;
       void persistSettings({ ...settings, [key]: nextValue } as AppSettings);
     },
@@ -219,13 +252,13 @@ export function App(): ReactElement {
     setSettingsError(null);
     setOrganiserError(null);
 
-    if (!hasLiveTrack(streams.videoStream, 'video')) {
-      setSettingsError('The selected webcam is not available.');
+    if (!hasLiveTrack(streams.videoStream, 'video') || !isVideoHealthy) {
+      setSettingsError('The selected webcam has not reached a usable live frame rate.');
       return;
     }
 
-    if (!hasLiveTrack(streams.audioStream, 'audio')) {
-      setSettingsError('The selected microphone is not available.');
+    if (!hasLiveTrack(audioEngine.processedStream, 'audio') || !audioEngine.isReady) {
+      setSettingsError('The selected microphone processor is not ready.');
       return;
     }
 
@@ -237,30 +270,81 @@ export function App(): ReactElement {
         return;
       }
 
+      const retryResults = await window.booth.retryFailedRecordings(
+        settings.outputDirectory
+      );
+      const failedRetry = retryResults.find((result) => !result.accepted);
+
+      if (failedRetry) {
+        setSettingsError(
+          failedRetry.error ?? 'A retained recording could not be recovered.'
+        );
+        return;
+      }
+
       await window.booth.saveSettings(settings);
       await window.booth.enterKiosk();
       dispatch({ type: 'START_BOOTH' });
     } catch (error) {
       setSettingsError(`Could not start the booth: ${describeError(error)}`);
     }
-  }, [settings, streams.audioStream, streams.videoStream]);
+  }, [
+    audioEngine.isReady,
+    audioEngine.processedStream,
+    isVideoHealthy,
+    settings,
+    streams.videoStream
+  ]);
 
   const handleBeginSession = useCallback((): void => {
     runGuestTransition(() => {
       setShowSessionPrompts(false);
+      setLockedSessionPrompts([]);
+      setRecordingInterrupted(false);
+      setSaveOutcome(null);
       dispatch({ type: 'BEGIN_SESSION' });
     });
   }, [runGuestTransition]);
 
   const handleShufflePrompts = useCallback((): void => {
     setSessionPrompts((currentPrompts) =>
-      drawRecordingPrompts(Math.random, currentPrompts)
+      reshuffleRecordingPrompts(
+        currentPrompts,
+        lockedSessionPrompts,
+        Math.random
+      )
     );
-  }, []);
+  }, [lockedSessionPrompts]);
+
+  const handleRefreshDevices = useCallback(async (): Promise<void> => {
+    if (cameraRecoveryRetryTimer.current !== null) {
+      window.clearTimeout(cameraRecoveryRetryTimer.current);
+      cameraRecoveryRetryTimer.current = null;
+    }
+
+    cameraRecoveryAttempts.current = [];
+    setOrganiserError(null);
+    await mediaDevices.refresh();
+    restartMediaStream('audio');
+    setEndedTrack('video');
+  }, [mediaDevices, restartMediaStream]);
 
   const handleRevealPrompts = useCallback((): void => {
     setSessionPrompts(drawRecordingPrompts());
+    setLockedSessionPrompts([]);
     setShowSessionPrompts(true);
+  }, []);
+
+  const handleTogglePromptLock = useCallback((prompt: string): void => {
+    setLockedSessionPrompts((current) =>
+      current.includes(prompt)
+        ? current.filter((candidate) => candidate !== prompt)
+        : [...current, prompt]
+    );
+  }, []);
+
+  const handleClosePrompts = useCallback((): void => {
+    setShowSessionPrompts(false);
   }, []);
 
   const handleStopRequested = useCallback((reason: StopReason): void => {
@@ -277,13 +361,23 @@ export function App(): ReactElement {
     dispatch({ type: 'FAIL', message });
   }, []);
 
+  const handleRecordingSaved = useCallback((filename: string): void => {
+    setSaveOutcome({ status: 'saved', filename });
+  }, []);
+
+  const handleRecordingSaveError = useCallback((message: string): void => {
+    setOrganiserError(message);
+    setSaveOutcome({ status: 'failed', message });
+  }, []);
+
   const recorder = useRecorder({
     videoStream: streams.videoStream,
-    audioStream: streams.audioStream,
+    audioStream: audioEngine.processedStream,
     maximumDurationSeconds: settings?.maximumDurationSeconds ?? 120,
     onStopRequested: handleStopRequested,
     onError: handleRecorderError,
-    onSaveError: setOrganiserError
+    onSaveError: handleRecordingSaveError,
+    onSaved: handleRecordingSaved
   });
   const {
     start: startRecording,
@@ -292,16 +386,83 @@ export function App(): ReactElement {
   } = recorder;
 
   useEffect(() => {
-    if (streams.error && appView.state !== 'setup' && appView.state !== 'error') {
+    const isRecoveringCameraError =
+      isRecoveringCamera && streams.error?.toLowerCase().includes('camera');
+
+    if (
+      streams.error &&
+      !isRecoveringCameraError &&
+      !['setup', 'recording', 'saving', 'error'].includes(appView.state)
+    ) {
       dispatch({ type: 'FAIL', message: streams.error });
     }
-  }, [appView.state, streams.error]);
+
+    if (
+      streams.error &&
+      !isRecoveringCameraError &&
+      ['recording', 'saving'].includes(appView.state)
+    ) {
+      setOrganiserError(streams.error);
+    }
+  }, [appView.state, isRecoveringCamera, streams.error]);
+
+  useEffect(() => {
+    if (!saveOutcome || appView.state !== 'saving') {
+      return;
+    }
+
+    if (saveOutcome.status === 'saved') {
+      dispatch({ type: 'SAVE_COMPLETE' });
+    } else {
+      dispatch({ type: 'SAVE_FAILED', message: saveOutcome.message });
+    }
+
+    setSaveOutcome(null);
+  }, [appView.state, saveOutcome]);
 
   const handleStartRecording = useCallback((): void => {
     if (startRecording()) {
+      setSaveOutcome(null);
       dispatch({ type: 'START_RECORDING' });
     }
   }, [startRecording]);
+
+  const handleVideoChecking = useCallback((): void => {
+    setIsVideoHealthy(false);
+  }, []);
+
+  const handleVideoHealthy = useCallback((): void => {
+    if (cameraRecoveryRetryTimer.current !== null) {
+      window.clearTimeout(cameraRecoveryRetryTimer.current);
+      cameraRecoveryRetryTimer.current = null;
+    }
+
+    setIsRecoveringCamera(false);
+    setIsVideoHealthy(true);
+  }, []);
+
+  const handleVideoStalled = useCallback((): void => {
+    setIsVideoHealthy(false);
+    setEndedTrack('video');
+  }, []);
+
+  useEffect(() => {
+    const cameraError = streams.error?.toLowerCase().includes('camera')
+      ? streams.error
+      : null;
+
+    if (!cameraError) {
+      handledCameraError.current = null;
+      return;
+    }
+
+    if (!isRecoveringCamera || handledCameraError.current === cameraError) {
+      return;
+    }
+
+    handledCameraError.current = cameraError;
+    setEndedTrack('video');
+  }, [isRecoveringCamera, streams.error]);
 
   useEffect(() => {
     if (!endedTrack) {
@@ -311,17 +472,47 @@ export function App(): ReactElement {
     setEndedTrack(null);
 
     if (appView.state === 'recording') {
+      setRecordingInterrupted(true);
       stopRecording('track-ended');
+    }
+
+    if (endedTrack === 'audio') {
+      restartMediaStream('audio');
       return;
     }
 
-    if (appView.state !== 'setup' && appView.state !== 'error') {
-      dispatch({
-        type: 'FAIL',
-        message: `The selected ${endedTrack === 'video' ? 'camera' : 'microphone'} stopped unexpectedly.`
-      });
+    const now = performance.now();
+    const decision = decideCameraRecovery(cameraRecoveryAttempts.current, now);
+    cameraRecoveryAttempts.current = decision.attempts;
+
+    if (!decision.allowed) {
+      if (decision.retryAfterMs > 0) {
+        if (cameraRecoveryRetryTimer.current !== null) {
+          window.clearTimeout(cameraRecoveryRetryTimer.current);
+        }
+
+        cameraRecoveryRetryTimer.current = window.setTimeout(() => {
+          cameraRecoveryRetryTimer.current = null;
+          setEndedTrack('video');
+        }, decision.retryAfterMs);
+        return;
+      }
+
+      setIsRecoveringCamera(false);
+      const message =
+        'The camera repeatedly stopped. Check its cable, then use Refresh devices to try again.';
+
+      if (appView.state === 'setup') {
+        setOrganiserError(message);
+      } else {
+        dispatch({ type: 'FAIL', message });
+      }
+      return;
     }
-  }, [appView.state, endedTrack, stopRecording]);
+
+    setIsRecoveringCamera(true);
+    restartMediaStream('video');
+  }, [appView.state, endedTrack, restartMediaStream, stopRecording]);
 
   const handleEndComplete = useCallback((): void => {
     runGuestTransition(() => {
@@ -359,12 +550,19 @@ export function App(): ReactElement {
         videoDevices={mediaDevices.videoDevices}
         audioDevices={mediaDevices.audioDevices}
         videoStream={streams.videoStream}
-        audioLevel={audioLevel}
+        audioReading={audioEngine.reading}
         videoDetails={streams.videoDetails}
         isLoadingDevices={mediaDevices.isLoading}
-        isLoadingStreams={streams.isLoading}
+        isLoadingStreams={
+          streams.isLoading || !audioEngine.isReady || !isVideoHealthy
+        }
+        isRecoveringCamera={isRecoveringCamera}
         technicalError={
-          settingsError ?? organiserError ?? mediaDevices.error ?? streams.error
+          settingsError ??
+          organiserError ??
+          mediaDevices.error ??
+          streams.error ??
+          audioEngine.error
         }
         onVideoDeviceChange={(deviceId) => {
           void handleSettingChange('videoDeviceId', deviceId);
@@ -376,7 +574,10 @@ export function App(): ReactElement {
         onChooseOutputDirectory={() => {
           void handleChooseOutputDirectory();
         }}
-        onRefreshDevices={mediaDevices.refresh}
+        onRefreshDevices={handleRefreshDevices}
+        onVideoChecking={handleVideoChecking}
+        onVideoHealthy={handleVideoHealthy}
+        onVideoStalled={handleVideoStalled}
         onStartBooth={() => {
           void handleStartBooth();
         }}
@@ -398,23 +599,35 @@ export function App(): ReactElement {
     return (
       <CameraSessionLayout
         videoStream={streams.videoStream}
-        audioLevel={audioLevel}
-        isRecording={isRecording}
+        isRecoveringCamera={isRecoveringCamera}
+        onVideoChecking={handleVideoChecking}
+        onVideoHealthy={handleVideoHealthy}
+        onVideoStalled={handleVideoStalled}
         controls={
           isRecording ? (
             <RecordingScreen
+              audioReading={audioEngine.reading}
               prompts={showSessionPrompts ? sessionPrompts : []}
               remainingSeconds={remainingSeconds}
               onStop={() => stopRecording('manual')}
             />
           ) : (
             <ReadyScreen
-              audioLevel={audioLevel}
+              audioReading={audioEngine.reading}
+              canStartRecording={
+                !isRecoveringCamera &&
+                isVideoHealthy &&
+                hasLiveTrack(streams.videoStream, 'video') &&
+                hasLiveTrack(audioEngine.processedStream, 'audio')
+              }
               showPrompts={showSessionPrompts}
               prompts={sessionPrompts}
+              lockedPrompts={lockedSessionPrompts}
               onRevealPrompts={handleRevealPrompts}
+              onClosePrompts={handleClosePrompts}
               onStartRecording={handleStartRecording}
               onShufflePrompts={handleShufflePrompts}
+              onTogglePromptLock={handleTogglePromptLock}
             />
           )
         }
@@ -422,8 +635,17 @@ export function App(): ReactElement {
     );
   }
 
+  if (appView.state === 'saving') {
+    return <SavingScreen />;
+  }
+
   if (appView.state === 'end') {
-    return <EndScreen remainingSeconds={endRemainingSeconds} />;
+    return (
+      <EndScreen
+        remainingSeconds={endRemainingSeconds}
+        interrupted={recordingInterrupted}
+      />
+    );
   }
 
   return <ErrorScreen />;

@@ -86,6 +86,10 @@ export function registerIpcHandlers(
     return services.recordingStore.enqueue(recording, currentSettings.outputDirectory);
   });
 
+  ipcMain.handle(IPC_CHANNELS.retryFailedRecordings, async (_event, directory: string) => {
+    return services.recordingStore.retryFailed(directory);
+  });
+
   ipcMain.handle(IPC_CHANNELS.enterKiosk, async () => {
     enterKiosk(requireMainWindow());
   });

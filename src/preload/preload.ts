@@ -10,6 +10,8 @@ const boothApi: BoothAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.validateOutputDirectory, directory),
   saveRecording: (recording: RecordingPayload) =>
     ipcRenderer.invoke(IPC_CHANNELS.saveRecording, recording),
+  retryFailedRecordings: (directory: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.retryFailedRecordings, directory),
   enterKiosk: () => ipcRenderer.invoke(IPC_CHANNELS.enterKiosk),
   exitKiosk: () => ipcRenderer.invoke(IPC_CHANNELS.exitKiosk),
   onExitKioskRequested: (callback: () => void) => {

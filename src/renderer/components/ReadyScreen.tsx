@@ -1,43 +1,59 @@
 import type { ReactElement } from 'react';
 import { Video } from 'lucide-react';
+import type { AudioLevelReading } from '../audio-level';
 import { MicrophoneMeter } from './MicrophoneMeter';
 import { RecordingPrompts } from './RecordingPrompts';
-import { BoothButton } from './ui/BoothButton';
 
 interface ReadyScreenProps {
-  audioLevel: number;
+  audioReading: AudioLevelReading;
+  canStartRecording: boolean;
   showPrompts: boolean;
   prompts: readonly string[];
+  lockedPrompts: readonly string[];
   onRevealPrompts: () => void;
+  onClosePrompts: () => void;
   onStartRecording: () => void;
   onShufflePrompts: () => void;
+  onTogglePromptLock: (prompt: string) => void;
 }
 
 export function ReadyScreen({
-  audioLevel,
+  audioReading,
+  canStartRecording,
   showPrompts,
   prompts,
+  lockedPrompts,
   onRevealPrompts,
+  onClosePrompts,
   onStartRecording,
-  onShufflePrompts
+  onShufflePrompts,
+  onTogglePromptLock
 }: ReadyScreenProps): ReactElement {
   return (
-    <aside className="camera-control-rail ready-control-rail">
-      <h1 className="ready-heading">Before you begin</h1>
-      <section className="ready-card">
-        <RecordingPrompts
-          isRevealed={showPrompts}
-          prompts={prompts}
-          onReveal={onRevealPrompts}
-          onShuffle={onShufflePrompts}
-        />
-        <div className="ready-card-divider" aria-hidden="true" />
-        <MicrophoneMeter level={audioLevel} distanceCheck />
-        <BoothButton onClick={onStartRecording}>
-          <Video aria-hidden="true" className="start-record-icon" />
-          Start recording
-        </BoothButton>
-      </section>
-    </aside>
+    <div className="session-overlay ready-overlay">
+      <h1 className="camera-check-label">Camera check</h1>
+      <RecordingPrompts
+        isRevealed={showPrompts}
+        prompts={prompts}
+        lockedPrompts={lockedPrompts}
+        onReveal={onRevealPrompts}
+        onClose={onClosePrompts}
+        onShuffle={onShufflePrompts}
+        onTogglePromptLock={onTogglePromptLock}
+      />
+      <MicrophoneMeter reading={audioReading} distanceCheck />
+      <div className="shutter-control">
+        <button
+          type="button"
+          className="shutter-button"
+          onClick={onStartRecording}
+          disabled={!canStartRecording}
+          aria-label="Start recording"
+        >
+          <Video aria-hidden="true" />
+          <span>Start recording</span>
+        </button>
+      </div>
+    </div>
   );
 }

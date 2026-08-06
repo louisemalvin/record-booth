@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactElement } from 'react';
+import type { AudioLevelReading, AudioSignalStatus } from '../audio-level';
 
 interface MicrophoneMeterProps {
-  level: number;
+  reading: AudioLevelReading;
   showLabel?: boolean;
   compact?: boolean;
   distanceCheck?: boolean;
@@ -10,20 +11,18 @@ interface MicrophoneMeterProps {
 const BAR_THRESHOLDS = [3, 6, 10, 15, 22, 32, 46, 64];
 type SpeakingDistance = 'idle' | 'far' | 'good' | 'close';
 
-function getSpeakingDistance(percentage: number): SpeakingDistance {
-  if (percentage < 3) {
-    return 'idle';
+function getSpeakingDistance(status: AudioSignalStatus): SpeakingDistance {
+  switch (status) {
+    case 'silent':
+      return 'idle';
+    case 'quiet':
+      return 'far';
+    case 'good':
+      return 'good';
+    case 'hot':
+    case 'clipping':
+      return 'close';
   }
-
-  if (percentage < 7) {
-    return 'far';
-  }
-
-  if (percentage >= 64) {
-    return 'close';
-  }
-
-  return 'good';
 }
 
 const DISTANCE_LABELS: Record<SpeakingDistance, string> = {
@@ -33,14 +32,23 @@ const DISTANCE_LABELS: Record<SpeakingDistance, string> = {
   close: 'A little too close'
 };
 
+const SIGNAL_LABELS: Record<AudioSignalStatus, string> = {
+  silent: 'Waiting for speech',
+  quiet: 'Voice is too quiet',
+  good: 'Voice level is good',
+  hot: 'Voice level is high',
+  clipping: 'Signal is clipping'
+};
+
 export function MicrophoneMeter({
-  level,
+  reading,
   showLabel = false,
   compact = false,
   distanceCheck = false
 }: MicrophoneMeterProps): ReactElement {
-  const percentage = Math.round(Math.min(1, Math.max(0, level)) * 100);
-  const candidateDistance = getSpeakingDistance(percentage);
+  const percentage = Math.round(reading.level * 100);
+  const peakPercentage = Math.round(reading.peakLevel * 100);
+  const candidateDistance = getSpeakingDistance(reading.status);
   const [speakingDistance, setSpeakingDistance] =
     useState<SpeakingDistance>(candidateDistance);
 
@@ -106,7 +114,14 @@ export function MicrophoneMeter({
 
   return (
     <div className="microphone-meter">
-      {showLabel ? <div className="microphone-label">Microphone level</div> : null}
+      {showLabel ? (
+        <div className="microphone-label">
+          <span>Processed voice level</span>
+          <strong className={`microphone-signal microphone-signal--${reading.status}`}>
+            {SIGNAL_LABELS[reading.status]}
+          </strong>
+        </div>
+      ) : null}
       <div
         className="microphone-track"
         role="meter"
@@ -119,7 +134,22 @@ export function MicrophoneMeter({
           className="microphone-level"
           style={{ width: `${percentage}%` }}
         />
+        <span
+          className="microphone-peak"
+          style={{ left: `${peakPercentage}%` }}
+          aria-hidden="true"
+        />
       </div>
+      {showLabel ? (
+        <div className="microphone-readout" aria-live="polite">
+          <span>Speak normally into the microphone.</span>
+          <strong>
+            {Number.isFinite(reading.rmsDbfs)
+              ? `${Math.round(reading.rmsDbfs)} dBFS`
+              : '-∞ dBFS'}
+          </strong>
+        </div>
+      ) : null}
     </div>
   );
 }

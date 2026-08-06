@@ -1,6 +1,12 @@
 import type { ReactElement } from 'react';
 import type { AppSettings } from '../../shared/types';
-import { MAXIMUM_DURATION_SECONDS, MINIMUM_DURATION_SECONDS } from '../../shared/settings';
+import {
+  MAXIMUM_DURATION_SECONDS,
+  MAXIMUM_MICROPHONE_GAIN_DB,
+  MINIMUM_DURATION_SECONDS,
+  MINIMUM_MICROPHONE_GAIN_DB
+} from '../../shared/settings';
+import type { AudioLevelReading } from '../audio-level';
 import type { VideoTrackDetails } from '../hooks/useMediaStreams';
 import { CameraPreview } from './CameraPreview';
 import { MicrophoneMeter } from './MicrophoneMeter';
@@ -13,16 +19,20 @@ interface SetupScreenProps {
   videoDevices: MediaDeviceInfo[];
   audioDevices: MediaDeviceInfo[];
   videoStream: MediaStream | null;
-  audioLevel: number;
+  audioReading: AudioLevelReading;
   videoDetails: VideoTrackDetails | null;
   isLoadingDevices: boolean;
   isLoadingStreams: boolean;
+  isRecoveringCamera: boolean;
   technicalError: string | null;
   onVideoDeviceChange: (deviceId: string) => void;
   onAudioDeviceChange: (deviceId: string) => void;
   onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
   onChooseOutputDirectory: () => void;
   onRefreshDevices: () => void;
+  onVideoChecking: () => void;
+  onVideoHealthy: () => void;
+  onVideoStalled: () => void;
   onStartBooth: () => void;
 }
 
@@ -35,16 +45,20 @@ export function SetupScreen({
   videoDevices,
   audioDevices,
   videoStream,
-  audioLevel,
+  audioReading,
   videoDetails,
   isLoadingDevices,
   isLoadingStreams,
+  isRecoveringCamera,
   technicalError,
   onVideoDeviceChange,
   onAudioDeviceChange,
   onSettingChange,
   onChooseOutputDirectory,
   onRefreshDevices,
+  onVideoChecking,
+  onVideoHealthy,
+  onVideoStalled,
   onStartBooth
 }: SetupScreenProps): ReactElement {
   const resolution = videoDetails?.width && videoDetails.height
@@ -80,11 +94,22 @@ export function SetupScreen({
           </div>
 
           <div className="setup-preview-frame">
-            <CameraPreview stream={videoStream} />
+            <CameraPreview
+              stream={videoStream}
+              onChecking={onVideoChecking}
+              onHealthy={onVideoHealthy}
+              onStalled={onVideoStalled}
+            />
+            {isRecoveringCamera ? (
+              <div className="camera-recovery-status" role="status">
+                <span aria-hidden="true" />
+                Reopening camera
+              </div>
+            ) : null}
           </div>
 
           <div className="setup-microphone">
-            <MicrophoneMeter level={audioLevel} showLabel />
+            <MicrophoneMeter reading={audioReading} showLabel />
           </div>
         </section>
 
@@ -155,6 +180,30 @@ export function SetupScreen({
               Automatic gain control
             </label>
           </fieldset>
+
+          <div className="setup-field-group setup-gain-field">
+            <label htmlFor="microphone-gain">
+              Microphone gain
+              <span>
+                {settings.microphoneGainDb > 0 ? '+' : ''}
+                {settings.microphoneGainDb} dB
+              </span>
+            </label>
+            <input
+              id="microphone-gain"
+              type="range"
+              min={MINIMUM_MICROPHONE_GAIN_DB}
+              max={MAXIMUM_MICROPHONE_GAIN_DB}
+              step={1}
+              value={settings.microphoneGainDb}
+              onChange={(event) =>
+                onSettingChange('microphoneGainDb', Number(event.target.value))
+              }
+            />
+            <p>
+              Speak at guest distance and aim for “Voice level is good” without clipping.
+            </p>
+          </div>
 
           <div className="setup-field-group">
             <span className="setup-field-label">Output folder</span>

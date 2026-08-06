@@ -11,7 +11,8 @@
     "publish": "electron-forge publish",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:recordings": "node scripts/verify-recordings.mjs"
   },
   "keywords": [
     "electron",

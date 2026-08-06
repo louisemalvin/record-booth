@@ -3,6 +3,7 @@ export type AppState =
   | 'idle'
   | 'ready'
   | 'recording'
+  | 'saving'
   | 'end'
   | 'error';
 
@@ -14,6 +15,7 @@ export interface AppSettings {
   echoCancellation: boolean;
   noiseSuppression: boolean;
   autoGainControl: boolean;
+  microphoneGainDb: number;
 }
 
 export interface RecordingPayload {
@@ -40,6 +42,7 @@ export interface BoothAPI {
   chooseOutputDirectory(): Promise<string | null>;
   validateOutputDirectory(directory: string): Promise<DirectoryValidationResult>;
   saveRecording(recording: RecordingPayload): Promise<SaveRecordingResult>;
+  retryFailedRecordings(directory: string): Promise<SaveRecordingResult[]>;
   enterKiosk(): Promise<void>;
   exitKiosk(): Promise<void>;
   onExitKioskRequested(callback: () => void): () => void;

@@ -4,6 +4,7 @@ export const IPC_CHANNELS = {
   chooseOutputDirectory: 'booth:choose-output-directory',
   validateOutputDirectory: 'booth:validate-output-directory',
   saveRecording: 'booth:save-recording',
+  retryFailedRecordings: 'booth:retry-failed-recordings',
   enterKiosk: 'booth:enter-kiosk',
   exitKiosk: 'booth:exit-kiosk',
   exitKioskRequested: 'booth:exit-kiosk-requested',

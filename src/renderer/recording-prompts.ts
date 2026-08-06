@@ -40,3 +40,28 @@ export function drawRecordingPrompts(
 
   return candidates.slice(0, PROMPTS_PER_SESSION);
 }
+
+export function reshuffleRecordingPrompts(
+  currentPrompts: readonly string[],
+  lockedPrompts: readonly string[],
+  random: () => number = Math.random
+): string[] {
+  const locked = new Set(lockedPrompts);
+
+  if (currentPrompts.every((prompt) => locked.has(prompt))) {
+    return [...currentPrompts];
+  }
+
+  const replacements = drawRecordingPrompts(random, currentPrompts);
+  let replacementIndex = 0;
+
+  return currentPrompts.map((prompt) => {
+    if (locked.has(prompt)) {
+      return prompt;
+    }
+
+    const replacement = replacements[replacementIndex];
+    replacementIndex += 1;
+    return replacement ?? prompt;
+  });
+}

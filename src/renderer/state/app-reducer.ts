@@ -10,6 +10,8 @@ export type AppAction =
   | { type: 'BEGIN_SESSION' }
   | { type: 'START_RECORDING' }
   | { type: 'STOP_RECORDING' }
+  | { type: 'SAVE_COMPLETE' }
+  | { type: 'SAVE_FAILED'; message: string }
   | { type: 'END_COMPLETE' }
   | { type: 'RETURN_TO_SETUP' }
   | { type: 'FAIL'; message: string }
@@ -29,7 +31,13 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
     case 'START_RECORDING':
       return state.state === 'ready' ? { state: 'recording', errorMessage: null } : state;
     case 'STOP_RECORDING':
-      return state.state === 'recording' ? { state: 'end', errorMessage: null } : state;
+      return state.state === 'recording' ? { state: 'saving', errorMessage: null } : state;
+    case 'SAVE_COMPLETE':
+      return state.state === 'saving' ? { state: 'end', errorMessage: null } : state;
+    case 'SAVE_FAILED':
+      return state.state === 'saving'
+        ? { state: 'error', errorMessage: action.message }
+        : state;
     case 'END_COMPLETE':
       return state.state === 'end' ? { state: 'idle', errorMessage: null } : state;
     case 'RETURN_TO_SETUP':

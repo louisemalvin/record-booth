@@ -3,9 +3,13 @@ import { GuestMachineShell } from './GuestMachineShell';
 
 interface EndScreenProps {
   remainingSeconds: number;
+  interrupted?: boolean;
 }
 
-export function EndScreen({ remainingSeconds }: EndScreenProps): ReactElement {
+export function EndScreen({
+  remainingSeconds,
+  interrupted = false
+}: EndScreenProps): ReactElement {
   return (
     <GuestMachineShell className="end-screen">
       <div className="end-machine-layout">
@@ -15,7 +19,9 @@ export function EndScreen({ remainingSeconds }: EndScreenProps): ReactElement {
             <i>♥</i>
             <span />
           </div>
-          <p className="end-kicker">Message saved</p>
+          <p className="end-kicker">
+            {interrupted ? 'Partial message saved safely' : 'Message saved'}
+          </p>
           <h1 id="end-title">
             Thank
             <span>You.</span>
@@ -26,7 +32,9 @@ export function EndScreen({ remainingSeconds }: EndScreenProps): ReactElement {
 
         <section className="end-status" aria-label="Booth reset">
           <div className="saved-mark" aria-hidden="true">✓</div>
-          <span className="end-next-label">Next guest</span>
+          <span className="end-next-label">
+            {interrupted ? 'Equipment restarted - please try again' : 'Next guest'}
+          </span>
           <strong aria-live="polite">00:{String(remainingSeconds).padStart(2, '0')}</strong>
         </section>
       </div>
