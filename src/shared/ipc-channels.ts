@@ -3,10 +3,10 @@ export const IPC_CHANNELS = {
   saveSettings: 'booth:save-settings',
   chooseOutputDirectory: 'booth:choose-output-directory',
   validateOutputDirectory: 'booth:validate-output-directory',
-  saveRecording: 'booth:save-recording',
-  retryFailedRecordings: 'booth:retry-failed-recordings',
+  startRecordingFile: 'booth:start-recording-file',
+  appendRecordingChunk: 'booth:append-recording-chunk',
+  finalizeRecordingFile: 'booth:finalize-recording-file',
+  abandonRecordingFile: 'booth:abandon-recording-file',
+  recoverIncompleteRecordings: 'booth:recover-incomplete-recordings',
   enterKiosk: 'booth:enter-kiosk',
-  exitKiosk: 'booth:exit-kiosk',
-  exitKioskRequested: 'booth:exit-kiosk-requested',
-  saveError: 'booth:save-error'
 } as const;

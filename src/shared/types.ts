@@ -3,7 +3,7 @@ export type AppState =
   | 'idle'
   | 'ready'
   | 'recording'
-  | 'saving'
+  | 'wrapping'
   | 'end'
   | 'error';
 
@@ -18,17 +18,30 @@ export interface AppSettings {
   microphoneGainDb: number;
 }
 
-export interface RecordingPayload {
-  data: ArrayBuffer;
+export type RecordingCompletionKind = 'complete' | 'incomplete';
+
+export interface StartRecordingFileRequest {
   mimeType: string;
   startedAt: string;
-  durationMs: number;
 }
 
-export interface SaveRecordingResult {
-  accepted: boolean;
-  filename?: string;
-  error?: string;
+export interface StartRecordingFileResult {
+  sessionId: string;
+}
+
+export interface FinalizeRecordingFileRequest {
+  sessionId: string;
+  durationMs: number;
+  completion: RecordingCompletionKind;
+}
+
+export interface FinalizeRecordingFileResult {
+  filename: string;
+}
+
+export interface RecoverIncompleteRecordingsResult {
+  recoveredCount: number;
+  deletedEmptyCount: number;
 }
 
 export interface DirectoryValidationResult {
@@ -41,10 +54,14 @@ export interface BoothAPI {
   saveSettings(settings: AppSettings): Promise<void>;
   chooseOutputDirectory(): Promise<string | null>;
   validateOutputDirectory(directory: string): Promise<DirectoryValidationResult>;
-  saveRecording(recording: RecordingPayload): Promise<SaveRecordingResult>;
-  retryFailedRecordings(directory: string): Promise<SaveRecordingResult[]>;
+  startRecordingFile(
+    request: StartRecordingFileRequest
+  ): Promise<StartRecordingFileResult>;
+  appendRecordingChunk(sessionId: string, sequence: number, data: ArrayBuffer): Promise<void>;
+  finalizeRecordingFile(
+    request: FinalizeRecordingFileRequest
+  ): Promise<FinalizeRecordingFileResult>;
+  abandonRecordingFile(sessionId: string): Promise<void>;
+  recoverIncompleteRecordings(): Promise<RecoverIncompleteRecordingsResult>;
   enterKiosk(): Promise<void>;
-  exitKiosk(): Promise<void>;
-  onExitKioskRequested(callback: () => void): () => void;
-  onSaveError(callback: (message: string) => void): () => void;
 }

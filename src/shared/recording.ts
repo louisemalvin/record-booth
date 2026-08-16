@@ -8,6 +8,12 @@ export const VIDEO_BITS_PER_SECOND = 4_000_000;
 export const AUDIO_BITS_PER_SECOND = 128_000;
 export const RECORDER_TIMESLICE_MS = 1_000;
 
+export function isSupportedRecordingMimeType(mimeType: string): boolean {
+  const normalized = mimeType.trim().toLowerCase();
+
+  return PREFERRED_MIME_TYPES.some((candidate) => candidate === normalized);
+}
+
 export function getRecordingExtension(mimeType: string): string {
   return mimeType.toLowerCase().startsWith('video/webm') ? 'webm' : 'webm';
 }

@@ -1,28 +1,76 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, unlink } from 'node:fs/promises';
+import { access, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { getRecordingExtension } from '../shared/recording';
-import type { RecordingPayload, SaveRecordingResult } from '../shared/types';
+import {
+  getRecordingExtension,
+  isSupportedRecordingMimeType
+} from '../shared/recording';
+import type {
+  FinalizeRecordingFileRequest,
+  FinalizeRecordingFileResult,
+  RecordingCompletionKind,
+  RecoverIncompleteRecordingsResult,
+  StartRecordingFileRequest,
+  StartRecordingFileResult
+} from '../shared/types';
 
-type SaveJobStatus = 'queued' | 'writing' | 'complete' | 'failed';
+type RecordingFileHandle = Awaited<ReturnType<typeof open>>;
 
-interface SaveJob {
-  data: Buffer;
+interface ActiveRecordingSession {
+  sessionId: string;
   directory: string;
-  filename: string;
+  partialPath: string;
+  filenameStem: string;
   mimeType: string;
   startedAt: string;
-  durationMs: number;
-  status: SaveJobStatus;
-  resolve: (result: SaveRecordingResult) => void;
+  nextSequence: number;
+  bytesWritten: number;
+  fileHandle: RecordingFileHandle;
 }
 
-interface FailedSave {
-  job: SaveJob;
-  error: string;
+const PARTIAL_FILE_PATTERN =
+  /^\.message-(.+)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.webm\.part$/i;
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
-export type SaveFailureHandler = (message: string) => void;
+function errorCode(error: unknown): string | undefined {
+  return error && typeof error === 'object' && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : undefined;
+}
+
+function safeTimestamp(startedAt: string): string {
+  const date = new Date(startedAt);
+  const timestamp = Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+
+  return timestamp.replaceAll(':', '-').replaceAll('.', '-');
+}
+
+function validateMimeType(mimeType: string): void {
+  if (!isSupportedRecordingMimeType(mimeType)) {
+    throw new Error(`Unsupported recording type: ${mimeType}`);
+  }
+}
+
+function validateSessionId(sessionId: string): void {
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0) {
+    throw new Error('The recording session ID is invalid.');
+  }
+}
+
+function validateDuration(durationMs: number): void {
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    throw new Error('The recording duration is invalid.');
+  }
+}
+
+function validateCompletion(completion: RecordingCompletionKind): void {
+  if (completion !== 'complete' && completion !== 'incomplete') {
+    throw new Error('The recording completion status is invalid.');
+  }
+}
 
 function toBuffer(data: unknown): Buffer | null {
   if (data instanceof ArrayBuffer) {
@@ -36,156 +84,264 @@ function toBuffer(data: unknown): Buffer | null {
   return null;
 }
 
-function createFilename(startedAt: string, mimeType: string): string {
-  const date = new Date(startedAt);
-  const timestamp = Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
-  const safeTimestamp = timestamp.replaceAll(':', '-').replaceAll('.', '-');
-  const suffix = randomUUID().slice(0, 6);
-  const extension = getRecordingExtension(mimeType);
+async function syncDirectory(directory: string): Promise<void> {
+  const directoryHandle = await open(directory, 'r');
 
-  return `message-${safeTimestamp}-${suffix}.${extension}`;
+  try {
+    await directoryHandle.sync();
+  } catch (error) {
+    console.warn(`Could not sync recording directory metadata for ${directory}.`, error);
+  } finally {
+    await directoryHandle.close();
+  }
+}
+
+async function pathExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function uniqueIncompletePath(
+  directory: string,
+  timestamp: string,
+  originalUuid: string
+): Promise<string> {
+  const base = `message-${timestamp}-${originalUuid}`;
+  let candidate = path.join(directory, `${base}-incomplete.webm`);
+
+  while (await pathExists(candidate)) {
+    candidate = path.join(directory, `${base}-${randomUUID()}-incomplete.webm`);
+  }
+
+  return candidate;
 }
 
 export class RecordingStore {
-  private readonly queue: SaveJob[] = [];
-  private readonly failedSaves: FailedSave[] = [];
-  private processing = false;
+  private activeSession: ActiveRecordingSession | null = null;
 
-  constructor(private readonly onFailure: SaveFailureHandler) {}
-
-  enqueue(recording: RecordingPayload, outputDirectory: string): Promise<SaveRecordingResult> {
-    const data = toBuffer(recording.data);
-
-    if (!data || data.byteLength === 0) {
-      return Promise.resolve({ accepted: false, error: 'Recording data was empty.' });
+  async startRecordingFile(
+    request: StartRecordingFileRequest,
+    outputDirectory: string
+  ): Promise<StartRecordingFileResult> {
+    if (this.activeSession) {
+      throw new Error('Another recording session is already open.');
     }
 
-    if (!recording.mimeType.toLowerCase().startsWith('video/webm')) {
-      return Promise.resolve({
-        accepted: false,
-        error: `Unsupported recording type: ${recording.mimeType}`
-      });
+    if (
+      typeof outputDirectory !== 'string' ||
+      outputDirectory.trim().length === 0
+    ) {
+      throw new Error('The output directory is not configured.');
     }
 
-    if (typeof outputDirectory !== 'string' || outputDirectory.trim().length === 0) {
-      return Promise.resolve({
-        accepted: false,
-        error: 'The output directory is not configured.'
-      });
+    if (
+      typeof request.startedAt !== 'string' ||
+      request.startedAt.trim().length === 0
+    ) {
+      throw new Error('The recording start time is invalid.');
     }
 
-    return new Promise((resolve) => {
-      const job: SaveJob = {
-        data: Buffer.from(data),
-        directory: path.resolve(outputDirectory),
-        filename: createFilename(recording.startedAt, recording.mimeType),
-        mimeType: recording.mimeType,
-        startedAt: recording.startedAt,
-        durationMs: recording.durationMs,
-        status: 'queued',
-        resolve
-      };
+    if (typeof request.mimeType !== 'string' || request.mimeType.trim().length === 0) {
+      throw new Error('The recording MIME type is invalid.');
+    }
 
-      this.queue.push(job);
-      console.info(`Recording save queued: ${job.filename}`);
-      void this.processQueue();
-    });
+    validateMimeType(request.mimeType);
+
+    const directory = path.resolve(outputDirectory);
+    await mkdir(directory, { recursive: true });
+
+    const sessionId = randomUUID();
+    const filenameStem = `message-${safeTimestamp(request.startedAt)}-${sessionId}`;
+    const partialPath = path.join(directory, `.${filenameStem}.webm.part`);
+    const fileHandle = await open(partialPath, 'wx');
+
+    this.activeSession = {
+      sessionId,
+      directory,
+      partialPath,
+      filenameStem,
+      mimeType: request.mimeType,
+      startedAt: request.startedAt,
+      nextSequence: 0,
+      bytesWritten: 0,
+      fileHandle
+    };
+
+    console.info(`Recording file opened: ${partialPath}`);
+    return { sessionId };
   }
 
-  retryFailed(outputDirectory: string): Promise<SaveRecordingResult[]> {
-    if (typeof outputDirectory !== 'string' || outputDirectory.trim().length === 0) {
-      return Promise.resolve([
-        { accepted: false, error: 'The retry output directory is not configured.' }
-      ]);
+  async appendRecordingChunk(
+    sessionId: string,
+    sequence: number,
+    data: ArrayBuffer
+  ): Promise<void> {
+    validateSessionId(sessionId);
+
+    if (!Number.isInteger(sequence) || sequence < 0) {
+      throw new Error('The recording chunk sequence is invalid.');
     }
 
-    const failures = this.failedSaves.splice(0);
+    const chunk = toBuffer(data);
 
-    if (failures.length === 0) {
-      return Promise.resolve([]);
+    if (!chunk || chunk.byteLength === 0) {
+      throw new Error('The recording chunk was empty.');
     }
 
-    const retryDirectory = path.resolve(outputDirectory);
-    const results = failures.map(({ job }) =>
-      new Promise<SaveRecordingResult>((resolve) => {
-        job.directory = retryDirectory;
-        job.status = 'queued';
-        job.resolve = resolve;
-        this.queue.push(job);
-        console.info(`Recording save re-queued: ${job.filename}`);
-      })
+    const session = this.activeSession;
+
+    if (!session || session.sessionId !== sessionId) {
+      throw new Error('The recording session is not open.');
+    }
+
+    if (sequence !== session.nextSequence) {
+      throw new Error(
+        `The recording chunk sequence was ${sequence}; expected ${session.nextSequence}.`
+      );
+    }
+
+    await session.fileHandle.writeFile(chunk);
+    session.nextSequence += 1;
+    session.bytesWritten += chunk.byteLength;
+  }
+
+  async finalizeRecordingFile(
+    request: FinalizeRecordingFileRequest
+  ): Promise<FinalizeRecordingFileResult> {
+    validateSessionId(request.sessionId);
+    validateDuration(request.durationMs);
+    validateCompletion(request.completion);
+
+    const session = this.activeSession;
+
+    if (!session || session.sessionId !== request.sessionId) {
+      throw new Error('The recording session is not open.');
+    }
+
+    if (session.bytesWritten === 0) {
+      throw new Error('No recording data was received.');
+    }
+
+    const suffix = request.completion === 'incomplete' ? '-incomplete' : '';
+    let finalPath = path.join(
+      session.directory,
+      `${session.filenameStem}${suffix}.${getRecordingExtension(session.mimeType)}`
     );
 
-    void this.processQueue();
-    return Promise.all(results);
+    try {
+      await session.fileHandle.sync();
+      await session.fileHandle.close();
+
+      // The handle is closed before rename so the final file is visible only
+      // after all bytes have been flushed from the open partial.
+
+      while (await pathExists(finalPath)) {
+        finalPath = path.join(
+          session.directory,
+          `${session.filenameStem}-${randomUUID()}${suffix}.${getRecordingExtension(session.mimeType)}`
+        );
+      }
+
+      await rename(session.partialPath, finalPath);
+      await syncDirectory(session.directory);
+      console.info(
+        `Recording finalized: ${finalPath} (${request.durationMs} ms, ${request.completion})`
+      );
+      return { filename: path.basename(finalPath) };
+    } catch (error) {
+      console.error(
+        `Recording finalization failed for ${session.partialPath}: ${errorMessage(error)}`,
+        error
+      );
+      throw error;
+    } finally {
+      await session.fileHandle.close().catch(() => undefined);
+      this.activeSession = null;
+    }
   }
 
-  private async processQueue(): Promise<void> {
-    if (this.processing) {
+  async abandonRecordingFile(sessionId: string): Promise<void> {
+    validateSessionId(sessionId);
+
+    const session = this.activeSession;
+
+    if (!session || session.sessionId !== sessionId) {
       return;
     }
 
-    this.processing = true;
+    this.activeSession = null;
 
     try {
-      while (this.queue.length > 0) {
-        const job = this.queue.shift();
+      await session.fileHandle.sync();
+    } catch (error) {
+      console.warn(`Could not sync abandoned recording ${session.partialPath}.`, error);
+    }
 
-        if (job) {
-          job.resolve(await this.writeJob(job));
-        }
+    try {
+      await session.fileHandle.close();
+    } catch (error) {
+      console.warn(`Could not close abandoned recording ${session.partialPath}.`, error);
+    }
+
+    if (session.bytesWritten === 0) {
+      await unlink(session.partialPath).catch(() => undefined);
+    } else {
+      console.warn(`Preserved abandoned recording partial: ${session.partialPath}`);
+    }
+  }
+
+  async recoverIncompleteRecordings(
+    outputDirectory: string
+  ): Promise<RecoverIncompleteRecordingsResult> {
+    if (typeof outputDirectory !== 'string' || outputDirectory.trim().length === 0) {
+      throw new Error('The output directory is not configured.');
+    }
+
+    const directory = path.resolve(outputDirectory);
+    await mkdir(directory, { recursive: true });
+    const entries = await readdir(directory, { withFileTypes: true });
+    let recoveredCount = 0;
+    let deletedEmptyCount = 0;
+
+    for (const entry of entries) {
+      if (!entry.isFile()) {
+        continue;
       }
-    } finally {
-      this.processing = false;
+
+      const match = PARTIAL_FILE_PATTERN.exec(entry.name);
+
+      if (!match) {
+        continue;
+      }
+
+      const partialPath = path.join(directory, entry.name);
+      const fileStats = await stat(partialPath);
+
+      if (fileStats.size === 0) {
+        await unlink(partialPath);
+        deletedEmptyCount += 1;
+        continue;
+      }
+
+      const timestamp = match[1];
+      const originalUuid = match[2];
+      const destination = await uniqueIncompletePath(directory, timestamp, originalUuid);
+      await rename(partialPath, destination);
+      recoveredCount += 1;
     }
+
+    if (recoveredCount > 0 || deletedEmptyCount > 0) {
+      await syncDirectory(directory);
+    }
+
+    return { recoveredCount, deletedEmptyCount };
   }
 
-  private async syncDirectory(directory: string): Promise<void> {
-    const directoryHandle = await open(directory, 'r');
-
-    try {
-      await directoryHandle.sync();
-    } catch (error) {
-      console.warn(`Could not sync recording directory metadata for ${directory}.`, error);
-    } finally {
-      await directoryHandle.close();
-    }
-  }
-
-  private async writeJob(job: SaveJob): Promise<SaveRecordingResult> {
-    job.status = 'writing';
-    let fileHandle: Awaited<ReturnType<typeof open>> | undefined;
-    const finalPath = path.join(job.directory, job.filename);
-    const temporaryPath = path.join(
-      job.directory,
-      `.${job.filename}.${randomUUID()}.part`
-    );
-
-    try {
-      await mkdir(job.directory, { recursive: true });
-      fileHandle = await open(temporaryPath, 'wx');
-      await fileHandle.writeFile(job.data);
-      await fileHandle.sync();
-      await fileHandle.close();
-      fileHandle = undefined;
-      await rename(temporaryPath, finalPath);
-      await this.syncDirectory(job.directory);
-      job.status = 'complete';
-      console.info(`Recording saved: ${finalPath} (${job.durationMs} ms)`);
-      job.data = Buffer.alloc(0);
-      return { accepted: true, filename: job.filename };
-    } catch (error) {
-      job.status = 'failed';
-      const message = error instanceof Error ? error.message : String(error);
-      this.failedSaves.push({ job, error: message });
-      console.error(`Recording save failed for ${finalPath}: ${message}`);
-      this.onFailure(`Recording save failed for ${finalPath}: ${message}`);
-      return { accepted: false, error: message };
-    } finally {
-      await fileHandle?.close().catch((error: unknown) => {
-        console.error('Could not close the recording file handle.', error);
-      });
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+  static getErrorCode(error: unknown): string | undefined {
+    return errorCode(error);
   }
 }

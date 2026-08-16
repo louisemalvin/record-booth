@@ -1,8 +1,12 @@
 import { dialog, ipcMain } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc-channels';
-import type { AppSettings, RecordingPayload } from '../shared/types';
-import { enterKiosk, exitKiosk } from './kiosk';
+import type {
+  AppSettings,
+  FinalizeRecordingFileRequest,
+  StartRecordingFileRequest
+} from '../shared/types';
+import { enterKiosk } from './kiosk';
 import { validateOutputDirectory } from './output-directory';
 import { RecordingStore } from './recording-store';
 import { SettingsStore } from './settings-store';
@@ -12,27 +16,60 @@ interface IpcServices {
   recordingStore: RecordingStore;
 }
 
-function isArrayBufferLike(value: unknown): value is ArrayBuffer | Uint8Array {
-  return value instanceof ArrayBuffer || ArrayBuffer.isView(value);
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
-function parseRecordingPayload(value: unknown): RecordingPayload | null {
+function parseStartRecordingFileRequest(value: unknown): StartRecordingFileRequest {
   if (typeof value !== 'object' || value === null) {
-    return null;
+    throw new Error('The recording start request was invalid.');
   }
 
-  const candidate = value as Partial<RecordingPayload>;
+  const candidate = value as Partial<StartRecordingFileRequest>;
+
+  if (!isNonEmptyString(candidate.mimeType) || !isNonEmptyString(candidate.startedAt)) {
+    throw new Error('The recording start request was invalid.');
+  }
+
+  return { mimeType: candidate.mimeType, startedAt: candidate.startedAt };
+}
+
+function parseFinalizeRecordingFileRequest(value: unknown): FinalizeRecordingFileRequest {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('The recording finalization request was invalid.');
+  }
+
+  const candidate = value as Partial<FinalizeRecordingFileRequest>;
 
   if (
-    !isArrayBufferLike(candidate.data) ||
-    typeof candidate.mimeType !== 'string' ||
-    typeof candidate.startedAt !== 'string' ||
-    typeof candidate.durationMs !== 'number'
+    !isNonEmptyString(candidate.sessionId) ||
+    typeof candidate.durationMs !== 'number' ||
+    !Number.isFinite(candidate.durationMs) ||
+    candidate.durationMs < 0 ||
+    (candidate.completion !== 'complete' && candidate.completion !== 'incomplete')
   ) {
-    return null;
+    throw new Error('The recording finalization request was invalid.');
   }
 
-  return candidate as RecordingPayload;
+  return {
+    sessionId: candidate.sessionId,
+    durationMs: candidate.durationMs,
+    completion: candidate.completion
+  };
+}
+
+function parseChunkData(value: unknown): ArrayBuffer {
+  if (value instanceof ArrayBuffer && value.byteLength > 0) {
+    return value;
+  }
+
+  if (ArrayBuffer.isView(value) && value.byteLength > 0) {
+    const bytes = new Uint8Array(value.byteLength);
+    bytes.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    return bytes.buffer;
+  }
+
+  throw new Error('The recording chunk was invalid or empty.');
 }
 
 export function registerIpcHandlers(
@@ -72,29 +109,58 @@ export function registerIpcHandlers(
     return validateOutputDirectory(directory);
   });
 
-  ipcMain.handle(IPC_CHANNELS.saveRecording, async (_event, rawRecording: unknown) => {
-    const recording = parseRecordingPayload(rawRecording);
-
-    if (!recording) {
-      return { accepted: false, error: 'The recording payload was invalid.' };
-    }
-
+  ipcMain.handle(IPC_CHANNELS.startRecordingFile, async (_event, rawRequest: unknown) => {
+    const request = parseStartRecordingFileRequest(rawRequest);
     if (!currentSettings) {
       currentSettings = await services.settingsStore.load();
     }
 
-    return services.recordingStore.enqueue(recording, currentSettings.outputDirectory);
+    return services.recordingStore.startRecordingFile(request, currentSettings.outputDirectory);
   });
 
-  ipcMain.handle(IPC_CHANNELS.retryFailedRecordings, async (_event, directory: string) => {
-    return services.recordingStore.retryFailed(directory);
+  ipcMain.handle(
+    IPC_CHANNELS.appendRecordingChunk,
+    async (_event, rawSessionId: unknown, rawSequence: unknown, rawData: unknown) => {
+      if (
+        !isNonEmptyString(rawSessionId) ||
+        typeof rawSequence !== 'number' ||
+        !Number.isInteger(rawSequence) ||
+        rawSequence < 0
+      ) {
+        throw new Error('The recording chunk request was invalid.');
+      }
+
+      await services.recordingStore.appendRecordingChunk(
+        rawSessionId,
+        rawSequence,
+        parseChunkData(rawData)
+      );
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.finalizeRecordingFile, async (_event, rawRequest: unknown) => {
+    return services.recordingStore.finalizeRecordingFile(
+      parseFinalizeRecordingFileRequest(rawRequest)
+    );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.abandonRecordingFile, async (_event, rawSessionId: unknown) => {
+    if (!isNonEmptyString(rawSessionId)) {
+      throw new Error('The recording session ID is invalid.');
+    }
+
+    await services.recordingStore.abandonRecordingFile(rawSessionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.recoverIncompleteRecordings, async () => {
+    if (!currentSettings) {
+      currentSettings = await services.settingsStore.load();
+    }
+
+    return services.recordingStore.recoverIncompleteRecordings(currentSettings.outputDirectory);
   });
 
   ipcMain.handle(IPC_CHANNELS.enterKiosk, async () => {
     enterKiosk(requireMainWindow());
-  });
-
-  ipcMain.handle(IPC_CHANNELS.exitKiosk, async () => {
-    exitKiosk(requireMainWindow());
   });
 }

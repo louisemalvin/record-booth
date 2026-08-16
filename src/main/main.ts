@@ -1,7 +1,5 @@
 import { app, BrowserWindow, Menu } from 'electron';
 import path from 'node:path';
-import { IPC_CHANNELS } from '../shared/ipc-channels';
-import { isOrganiserExitShortcut, exitKiosk } from './kiosk';
 import { registerIpcHandlers } from './ipc';
 import { RecordingStore } from './recording-store';
 import { SettingsStore } from './settings-store';
@@ -13,11 +11,7 @@ const isDevelopment = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 
 const settingsStore = new SettingsStore();
-const recordingStore = new RecordingStore((message) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(IPC_CHANNELS.saveError, message);
-  }
-});
+const recordingStore = new RecordingStore();
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -37,14 +31,6 @@ function createWindow(): BrowserWindow {
 
   window.once('ready-to-show', () => {
     window.show();
-  });
-
-  window.webContents.on('before-input-event', (event, input) => {
-    if (isOrganiserExitShortcut(input)) {
-      event.preventDefault();
-      exitKiosk(window);
-      window.webContents.send(IPC_CHANNELS.exitKioskRequested);
-    }
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {

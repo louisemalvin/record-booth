@@ -1,11 +1,12 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RecordingPayload } from '../shared/types';
 import { RecordingStore } from './recording-store';
 
 const temporaryDirectories: string[] = [];
+const startedAt = '2026-07-30T10:20:30.000Z';
+const mimeType = 'video/webm;codecs=vp8,opus';
 
 async function createTemporaryDirectory(): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), 'record-booth-test-'));
@@ -13,13 +14,12 @@ async function createTemporaryDirectory(): Promise<string> {
   return directory;
 }
 
-function createPayload(data = Uint8Array.from([1, 2, 3, 4])): RecordingPayload {
-  return {
-    data: data.buffer,
-    mimeType: 'video/webm;codecs=vp8,opus',
-    startedAt: '2026-07-30T10:20:30.000Z',
-    durationMs: 2_000
-  };
+function chunk(...bytes: number[]): ArrayBuffer {
+  return Uint8Array.from(bytes).buffer;
+}
+
+async function partialNames(directory: string): Promise<string[]> {
+  return (await readdir(directory)).filter((name) => name.endsWith('.webm.part'));
 }
 
 afterEach(async () => {
@@ -31,47 +31,159 @@ afterEach(async () => {
 });
 
 describe('RecordingStore', () => {
-  it('resolves only after the final recording can be read from disk', async () => {
+  it('opens one hidden partial exclusively and writes chunks in sequence', async () => {
     const directory = await createTemporaryDirectory();
-    const store = new RecordingStore(() => undefined);
-    const result = await store.enqueue(createPayload(), directory);
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
 
-    expect(result.accepted).toBe(true);
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await partialNames(directory)).toHaveLength(1);
+
+    await store.appendRecordingChunk(sessionId, 0, chunk(1, 2));
+    await store.appendRecordingChunk(sessionId, 1, chunk(3, 4));
+
+    const partial = (await partialNames(directory))[0];
+    expect(partial).toMatch(/^\.message-.*-[0-9a-f-]{36}\.webm\.part$/);
+    expect(await readFile(path.join(directory, partial ?? 'missing'))).toEqual(
+      Buffer.from([1, 2, 3, 4])
+    );
+  });
+
+  it('rejects unsupported MIME types, empty chunks, unknown sessions, and concurrent starts', async () => {
+    const directory = await createTemporaryDirectory();
+    const store = new RecordingStore();
+
+    await expect(
+      store.startRecordingFile({ mimeType: 'video/mp4', startedAt }, directory)
+    ).rejects.toThrow('Unsupported recording type');
+
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+
+    await expect(store.startRecordingFile({ mimeType, startedAt }, directory)).rejects.toThrow(
+      'Another recording session'
+    );
+    await expect(store.appendRecordingChunk('unknown', 0, chunk(1))).rejects.toThrow(
+      'session is not open'
+    );
+    await expect(store.appendRecordingChunk(sessionId, 0, new ArrayBuffer(0))).rejects.toThrow(
+      'chunk was empty'
+    );
+    await expect(store.appendRecordingChunk(sessionId, 1, chunk(1))).rejects.toThrow(
+      'expected 0'
+    );
+    await store.abandonRecordingFile(sessionId);
+  });
+
+  it('finalizes a complete recording only after closing and removes the partial', async () => {
+    const directory = await createTemporaryDirectory();
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+
+    await store.appendRecordingChunk(sessionId, 0, chunk(1, 2));
+    await store.appendRecordingChunk(sessionId, 1, chunk(3, 4));
+    const result = await store.finalizeRecordingFile({
+      sessionId,
+      durationMs: 2_000,
+      completion: 'complete'
+    });
+
     expect(result.filename).toMatch(/^message-.*\.webm$/);
-
-    const contents = await readFile(path.join(directory, result.filename ?? 'missing'));
-    expect([...contents]).toEqual([1, 2, 3, 4]);
-    expect((await readdir(directory)).some((name) => name.endsWith('.part'))).toBe(false);
+    expect(result.filename).not.toContain('incomplete');
+    expect(await readFile(path.join(directory, result.filename))).toEqual(
+      Buffer.from([1, 2, 3, 4])
+    );
+    expect(await partialNames(directory)).toEqual([]);
   });
 
-  it('rejects invalid or empty payloads without writing a file', async () => {
+  it('finalizes an interrupted recording with an incomplete suffix', async () => {
     const directory = await createTemporaryDirectory();
-    const store = new RecordingStore(() => undefined);
-    const result = await store.enqueue(createPayload(new Uint8Array()), directory);
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
 
-    expect(result.accepted).toBe(false);
-    expect(await readdir(directory)).toEqual([]);
+    await store.appendRecordingChunk(sessionId, 0, chunk(5, 6));
+    const result = await store.finalizeRecordingFile({
+      sessionId,
+      durationMs: 1_000,
+      completion: 'incomplete'
+    });
+
+    expect(result.filename).toMatch(/^message-.*-incomplete\.webm$/);
+    expect(await partialNames(directory)).toEqual([]);
   });
 
-  it('reports write failures and leaves no partial recording beside the target', async () => {
+  it('does not overwrite an existing final recording when names collide', async () => {
     const directory = await createTemporaryDirectory();
-    const occupiedPath = path.join(directory, 'not-a-directory');
-    const failures: string[] = [];
-    await writeFile(occupiedPath, 'occupied');
-    const store = new RecordingStore((message) => failures.push(message));
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+    const partial = (await partialNames(directory))[0] ?? '';
+    const stem = partial.slice(1, -'.webm.part'.length);
+    const occupiedPath = path.join(directory, `${stem}.webm`);
+    await writeFile(occupiedPath, 'keep me');
 
-    const result = await store.enqueue(createPayload(), occupiedPath);
+    await store.appendRecordingChunk(sessionId, 0, chunk(7));
+    const result = await store.finalizeRecordingFile({
+      sessionId,
+      durationMs: 500,
+      completion: 'complete'
+    });
 
-    expect(result.accepted).toBe(false);
-    expect(failures).toHaveLength(1);
-    expect(await readFile(occupiedPath, 'utf8')).toBe('occupied');
+    expect(await readFile(occupiedPath, 'utf8')).toBe('keep me');
+    expect(result.filename).not.toBe(path.basename(occupiedPath));
+    expect(await readFile(path.join(directory, result.filename))).toEqual(Buffer.from([7]));
+  });
 
-    const retryResults = await store.retryFailed(directory);
+  it('abandons an empty partial but preserves non-empty bytes for recovery', async () => {
+    const directory = await createTemporaryDirectory();
+    const store = new RecordingStore();
+    const empty = await store.startRecordingFile({ mimeType, startedAt }, directory);
+    await store.abandonRecordingFile(empty.sessionId);
+    expect(await partialNames(directory)).toEqual([]);
 
-    expect(retryResults).toHaveLength(1);
-    expect(retryResults[0]?.accepted).toBe(true);
-    expect(
-      await readFile(path.join(directory, retryResults[0]?.filename ?? 'missing'))
-    ).toEqual(Buffer.from([1, 2, 3, 4]));
+    const nonEmpty = await store.startRecordingFile({ mimeType, startedAt }, directory);
+    await store.appendRecordingChunk(nonEmpty.sessionId, 0, chunk(9, 8));
+    await store.abandonRecordingFile(nonEmpty.sessionId);
+
+    const partial = (await partialNames(directory))[0];
+    expect(partial).toBeDefined();
+    expect(await stat(path.join(directory, partial ?? 'missing'))).toMatchObject({ size: 2 });
+  });
+
+  it('recovers non-empty app partials, deletes only empty app partials, and ignores unrelated parts', async () => {
+    const directory = await createTemporaryDirectory();
+    await writeFile(
+      path.join(directory, '.message-2026-07-30T10-20-30-000Z-123e4567-e89b-12d3-a456-426614174000.webm.part'),
+      Buffer.from([1, 2])
+    );
+    await writeFile(
+      path.join(directory, '.message-2026-07-30T10-20-31-000Z-123e4567-e89b-12d3-a456-426614174001.webm.part'),
+      ''
+    );
+    await writeFile(path.join(directory, 'unrelated.webm.part'), Buffer.from([3]));
+
+    const result = await new RecordingStore().recoverIncompleteRecordings(directory);
+
+    expect(result).toEqual({ recoveredCount: 1, deletedEmptyCount: 1 });
+    expect(await readdir(directory)).toEqual([
+      'message-2026-07-30T10-20-30-000Z-123e4567-e89b-12d3-a456-426614174000-incomplete.webm',
+      'unrelated.webm.part'
+    ]);
+  });
+
+  it('adds a UUID when an incomplete recovery target already exists', async () => {
+    const directory = await createTemporaryDirectory();
+    const partialName =
+      '.message-2026-07-30T10-20-30-000Z-123e4567-e89b-12d3-a456-426614174000.webm.part';
+    const targetName = partialName.slice(1, -'.webm.part'.length) + '-incomplete.webm';
+    await writeFile(path.join(directory, partialName), Buffer.from([1]));
+    await writeFile(path.join(directory, targetName), Buffer.from([2]));
+
+    const result = await new RecordingStore().recoverIncompleteRecordings(directory);
+    const names = await readdir(directory);
+
+    expect(result.recoveredCount).toBe(1);
+    expect(await readFile(path.join(directory, targetName))).toEqual(Buffer.from([2]));
+    expect(names.some((name) => name.endsWith('-incomplete.webm') && name !== targetName)).toBe(
+      true
+    );
   });
 });
