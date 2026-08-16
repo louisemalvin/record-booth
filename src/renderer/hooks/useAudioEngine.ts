@@ -105,7 +105,9 @@ export function useAudioEngine(
           error:
             context.state === 'running'
               ? null
-              : current.error
+              : context.state === 'closed'
+                ? 'The microphone processor closed unexpectedly.'
+                : current.error
         }));
       };
 
