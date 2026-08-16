@@ -24,6 +24,13 @@ const END_SCREEN_DURATION_SECONDS = 15;
 const CRT_TRANSITION_HALF_DURATION_MS = 300;
 const RECORDING_WRAP_HOLD_MS = 1_000;
 
+type TrackIssueReason = 'disconnected' | 'stalled';
+
+interface TrackIssue {
+  kind: MediaTrackKind;
+  reason: TrackIssueReason;
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -147,9 +154,9 @@ export function App(): ReactElement {
     return () => window.clearTimeout(timer);
   }, [appView.state, recoveryKind, runCrtTransition]);
 
-  const [endedTrack, setEndedTrack] = useState<MediaTrackKind | null>(null);
+  const [trackIssue, setTrackIssue] = useState<TrackIssue | null>(null);
   const handleTrackEndedWithState = useCallback((kind: MediaTrackKind): void => {
-    setEndedTrack(kind);
+    setTrackIssue({ kind, reason: 'disconnected' });
   }, []);
 
   useEffect(() => {
@@ -491,30 +498,36 @@ export function App(): ReactElement {
     setRecoveryKind('video');
     setRecoveryHeading('Camera feed stopped');
     setRecoveryInstruction('Reconnect the selected camera. The booth will resume automatically.');
-    setEndedTrack('video');
+    setTrackIssue({ kind: 'video', reason: 'stalled' });
   }, []);
 
   useEffect(() => {
-    if (!endedTrack) {
+    if (!trackIssue) {
       return;
     }
 
-    setEndedTrack(null);
+    setTrackIssue(null);
 
     if (appView.state === 'recording') {
       setRecordingInterrupted(true);
       stopRecording('track-ended');
     }
 
-    const kind = endedTrack;
+    const { kind, reason } = trackIssue;
     setRecoveryKind(kind);
-    setRecoveryHeading(kind === 'video' ? 'Camera disconnected' : 'Microphone disconnected');
+    setRecoveryHeading(
+      reason === 'stalled'
+        ? 'Camera feed stopped'
+        : kind === 'video'
+          ? 'Camera disconnected'
+          : 'Microphone disconnected'
+    );
     setRecoveryInstruction(
-      kind === 'video'
+      reason === 'stalled' || kind === 'video'
         ? 'Reconnect the selected camera. The booth will resume automatically.'
         : 'Reconnect the selected microphone. The booth will resume automatically.'
     );
-  }, [appView.state, endedTrack, stopRecording]);
+  }, [appView.state, stopRecording, trackIssue]);
 
   useEffect(() => {
     if (!recoveryKind || !settings) {
