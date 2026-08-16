@@ -74,6 +74,21 @@ describe('RecordingStore', () => {
     await store.abandonRecordingFile(sessionId);
   });
 
+  it('serializes concurrent appends and rejects the first out-of-order sequence', async () => {
+    const directory = await createTemporaryDirectory();
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+
+    const first = store.appendRecordingChunk(sessionId, 1, chunk(2));
+    const second = store.appendRecordingChunk(sessionId, 0, chunk(1));
+
+    await expect(first).rejects.toThrow('expected 0');
+    await expect(second).resolves.toBeUndefined();
+    const partial = (await partialNames(directory))[0] ?? '';
+    expect(await readFile(path.join(directory, partial))).toEqual(Buffer.from([1]));
+    await store.abandonRecordingFile(sessionId);
+  });
+
   it('finalizes a complete recording only after closing and removes the partial', async () => {
     const directory = await createTemporaryDirectory();
     const store = new RecordingStore();

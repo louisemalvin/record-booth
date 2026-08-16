@@ -29,8 +29,6 @@ interface UseRecorderOptions {
   maximumDurationSeconds: number;
   onStopRequested: (reason: StopReason) => void;
   onError: (message: string) => void;
-  onFinalizationStarted: () => void;
-  onFinalized: (filename: string) => void;
   onFinalizationError: (message: string) => void;
 }
 
@@ -59,8 +57,6 @@ export function useRecorder({
   maximumDurationSeconds,
   onStopRequested,
   onError,
-  onFinalizationStarted,
-  onFinalized,
   onFinalizationError
 }: UseRecorderOptions): RecorderController {
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -88,7 +84,6 @@ export function useRecorder({
 
       session.finalizationStarted = true;
       setState((current) => ({ ...current, finalizationState: 'pending' }));
-      onFinalizationStarted();
 
       void (async () => {
         try {
@@ -98,14 +93,13 @@ export function useRecorder({
             throw session.appendError;
           }
 
-          const result = await window.booth.finalizeRecordingFile({
+          await window.booth.finalizeRecordingFile({
             sessionId: session.sessionId,
             durationMs: Math.max(0, Date.now() - session.startedAtMs),
             completion: session.completion
           });
 
           setState((current) => ({ ...current, finalizationState: 'succeeded' }));
-          onFinalized(result.filename);
         } catch (finalizeError) {
           const message = `Recording failed: ${describeError(finalizeError)}`;
           setState((current) => ({ ...current, finalizationState: 'failed' }));
@@ -129,7 +123,7 @@ export function useRecorder({
         }
       })();
     },
-    [onFinalizationError, onFinalizationStarted, onFinalized]
+    [onFinalizationError]
   );
 
   const stop = useCallback(
@@ -272,8 +266,18 @@ export function useRecorder({
               return;
             }
 
-            const data = await event.data.arrayBuffer();
-            await window.booth.appendRecordingChunk(activeSession.sessionId, sequence, data);
+            if (recorder.state === 'recording') {
+              recorder.pause();
+            }
+
+            try {
+              const data = await event.data.arrayBuffer();
+              await window.booth.appendRecordingChunk(activeSession.sessionId, sequence, data);
+            } finally {
+              if (!activeSession.stopping && recorder.state === 'paused') {
+                recorder.resume();
+              }
+            }
           })
           .catch((appendError: unknown) => {
             reportAppendFailure(recorder, activeSession, appendError);

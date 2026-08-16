@@ -22,10 +22,11 @@ interface ActiveRecordingSession {
   partialPath: string;
   filenameStem: string;
   mimeType: string;
-  startedAt: string;
   nextSequence: number;
   bytesWritten: number;
   fileHandle: RecordingFileHandle;
+  writeChain: Promise<void>;
+  writeError: unknown | null;
 }
 
 const PARTIAL_FILE_PATTERN =
@@ -33,12 +34,6 @@ const PARTIAL_FILE_PATTERN =
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function errorCode(error: unknown): string | undefined {
-  return error && typeof error === 'object' && 'code' in error
-    ? String((error as { code?: unknown }).code)
-    : undefined;
 }
 
 function safeTimestamp(startedAt: string): string {
@@ -122,12 +117,13 @@ async function uniqueIncompletePath(
 
 export class RecordingStore {
   private activeSession: ActiveRecordingSession | null = null;
+  private openingSession = false;
 
   async startRecordingFile(
     request: StartRecordingFileRequest,
     outputDirectory: string
   ): Promise<StartRecordingFileResult> {
-    if (this.activeSession) {
+    if (this.activeSession || this.openingSession) {
       throw new Error('Another recording session is already open.');
     }
 
@@ -151,28 +147,35 @@ export class RecordingStore {
 
     validateMimeType(request.mimeType);
 
-    const directory = path.resolve(outputDirectory);
-    await mkdir(directory, { recursive: true });
+    this.openingSession = true;
 
-    const sessionId = randomUUID();
-    const filenameStem = `message-${safeTimestamp(request.startedAt)}-${sessionId}`;
-    const partialPath = path.join(directory, `.${filenameStem}.webm.part`);
-    const fileHandle = await open(partialPath, 'wx');
+    try {
+      const directory = path.resolve(outputDirectory);
+      await mkdir(directory, { recursive: true });
 
-    this.activeSession = {
-      sessionId,
-      directory,
-      partialPath,
-      filenameStem,
-      mimeType: request.mimeType,
-      startedAt: request.startedAt,
-      nextSequence: 0,
-      bytesWritten: 0,
-      fileHandle
-    };
+      const sessionId = randomUUID();
+      const filenameStem = `message-${safeTimestamp(request.startedAt)}-${sessionId}`;
+      const partialPath = path.join(directory, `.${filenameStem}.webm.part`);
+      const fileHandle = await open(partialPath, 'wx');
 
-    console.info(`Recording file opened: ${partialPath}`);
-    return { sessionId };
+      this.activeSession = {
+        sessionId,
+        directory,
+        partialPath,
+        filenameStem,
+        mimeType: request.mimeType,
+        nextSequence: 0,
+        bytesWritten: 0,
+        fileHandle,
+        writeChain: Promise.resolve(),
+        writeError: null
+      };
+
+      console.info(`Recording file opened: ${partialPath}`);
+      return { sessionId };
+    } finally {
+      this.openingSession = false;
+    }
   }
 
   async appendRecordingChunk(
@@ -198,15 +201,21 @@ export class RecordingStore {
       throw new Error('The recording session is not open.');
     }
 
-    if (sequence !== session.nextSequence) {
-      throw new Error(
-        `The recording chunk sequence was ${sequence}; expected ${session.nextSequence}.`
-      );
-    }
+    const writeOperation = session.writeChain.then(async () => {
+      if (sequence !== session.nextSequence) {
+        throw new Error(
+          `The recording chunk sequence was ${sequence}; expected ${session.nextSequence}.`
+        );
+      }
 
-    await session.fileHandle.writeFile(chunk);
-    session.nextSequence += 1;
-    session.bytesWritten += chunk.byteLength;
+      await session.fileHandle.writeFile(chunk);
+      session.nextSequence += 1;
+      session.bytesWritten += chunk.byteLength;
+    });
+    session.writeChain = writeOperation.catch((writeError: unknown) => {
+      session.writeError ??= writeError;
+    });
+    await writeOperation;
   }
 
   async finalizeRecordingFile(
@@ -220,6 +229,12 @@ export class RecordingStore {
 
     if (!session || session.sessionId !== request.sessionId) {
       throw new Error('The recording session is not open.');
+    }
+
+    await session.writeChain;
+
+    if (session.writeError) {
+      throw session.writeError;
     }
 
     if (session.bytesWritten === 0) {
@@ -273,7 +288,9 @@ export class RecordingStore {
       return;
     }
 
-    this.activeSession = null;
+    await session.writeChain.catch((error: unknown) => {
+      console.warn(`The last recording append failed before abandon: ${errorMessage(error)}`);
+    });
 
     try {
       await session.fileHandle.sync();
@@ -292,6 +309,8 @@ export class RecordingStore {
     } else {
       console.warn(`Preserved abandoned recording partial: ${session.partialPath}`);
     }
+
+    this.activeSession = null;
   }
 
   async recoverIncompleteRecordings(
@@ -341,7 +360,4 @@ export class RecordingStore {
     return { recoveredCount, deletedEmptyCount };
   }
 
-  static getErrorCode(error: unknown): string | undefined {
-    return errorCode(error);
-  }
 }

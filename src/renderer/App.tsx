@@ -323,6 +323,28 @@ export function App(): ReactElement {
     }
 
     try {
+      const recovery = await window.booth.recoverIncompleteRecordings();
+      setRecoveryError(null);
+
+      if (recovery.recoveredCount > 0 || recovery.deletedEmptyCount > 0) {
+        const recoveredText = recovery.recoveredCount
+          ? `${recovery.recoveredCount} incomplete recording${
+              recovery.recoveredCount === 1 ? '' : 's'
+            } preserved`
+          : 'Empty recording files cleaned up';
+        setRecoveryNotice(`${recoveredText}.`);
+      } else {
+        setRecoveryNotice(null);
+      }
+
+    } catch (error) {
+      const message = `An incomplete recording could not be recovered: ${describeError(error)}`;
+      setRecoveryError(message);
+      setSettingsError(message);
+      return;
+    }
+
+    try {
       const validation = await window.booth.validateOutputDirectory(settings.outputDirectory);
 
       if (!validation.valid) {
@@ -413,8 +435,6 @@ export function App(): ReactElement {
     maximumDurationSeconds: settings?.maximumDurationSeconds ?? 120,
     onStopRequested: handleStopRequested,
     onError: handleRecorderError,
-    onFinalizationStarted: () => undefined,
-    onFinalized: () => undefined,
     onFinalizationError: handleFinalizationError
   });
   const {
@@ -660,12 +680,14 @@ export function App(): ReactElement {
   }
 
   if (appView.state === 'idle') {
-    return <IdleScreen onStart={handleBeginSession} />;
+    if (!recoveryKind) {
+      return <IdleScreen onStart={handleBeginSession} />;
+    }
   }
 
   if (
     recoveryKind &&
-    ['ready', 'recording', 'wrapping', 'end'].includes(appView.state)
+    ['idle', 'ready', 'recording', 'wrapping', 'end'].includes(appView.state)
   ) {
     return (
       <CameraSessionLayout
