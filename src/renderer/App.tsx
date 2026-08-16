@@ -430,6 +430,12 @@ export function App(): ReactElement {
   } = recorder;
 
   useEffect(() => {
+    if (appView.state === 'recording' && deviceRecovery) {
+      stopRecording('track-ended');
+    }
+  }, [appView.state, deviceRecovery, stopRecording]);
+
+  useEffect(() => {
     if (finalizationState === 'pending') {
       dispatch({ type: 'FINALIZATION_PENDING' });
     } else if (finalizationState === 'succeeded') {
@@ -550,7 +556,6 @@ export function App(): ReactElement {
   );
   const recoveryAdmissionEligible = Boolean(
     recoveryDevice &&
-      appView.state !== 'setup' &&
       appView.state !== 'error' &&
       recoveryFinalization === 'succeeded' &&
       exactDevicesPresent &&
@@ -561,7 +566,7 @@ export function App(): ReactElement {
   );
   useRecoveryHold(
     recoveryAdmissionEligible,
-    () => dispatch({ type: 'RETURN_TO_IDLE' }),
+    () => dispatch({ type: 'RECOVERY_COMPLETED' }),
     2_000,
     recoveryHoldResetKey
   );

@@ -42,7 +42,7 @@ export type AppAction =
   | { type: 'STOP_RECORDING' }
   | { type: 'WRAP_COMPLETE' }
   | { type: 'END_COMPLETE' }
-  | { type: 'RETURN_TO_IDLE' }
+  | { type: 'RECOVERY_COMPLETED' }
   | { type: 'FINALIZATION_PENDING' }
   | { type: 'FINALIZATION_SUCCEEDED' }
   | {
@@ -204,15 +204,16 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
       }
 
       return state;
-    case 'RETURN_TO_IDLE':
-      return (
-        state.state !== 'setup' &&
-        state.state !== 'error' &&
-        state.issue.kind === 'device' &&
-        state.issue.finalization === 'succeeded'
-      )
-        ? { state: 'idle', issue: noIssue() }
-        : state;
+    case 'RECOVERY_COMPLETED':
+      if (state.issue.kind !== 'device' || state.issue.finalization !== 'succeeded') {
+        return state;
+      }
+
+      if (state.state === 'setup') {
+        return { state: 'setup', issue: noIssue() };
+      }
+
+      return state.state === 'error' ? state : { state: 'idle', issue: noIssue() };
     case 'FINALIZATION_PENDING':
       return state.issue.kind === 'fault'
         ? state

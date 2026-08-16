@@ -44,7 +44,7 @@ describe('app reducer lifecycle issue model', () => {
       reason: 'disconnected',
       finalization: 'pending'
     });
-    expect(appReducer(interrupted, { type: 'RETURN_TO_IDLE' })).toBe(interrupted);
+    expect(appReducer(interrupted, { type: 'RECOVERY_COMPLETED' })).toBe(interrupted);
   });
 
   it('returns to a fresh Idle state only after successful incomplete finalization', () => {
@@ -59,7 +59,7 @@ describe('app reducer lifecycle issue model', () => {
     });
     const wrapping = appReducer(interrupted, { type: 'STOP_RECORDING' });
     const finalized = appReducer(wrapping, { type: 'FINALIZATION_SUCCEEDED' });
-    const nextIdle = appReducer(finalized, { type: 'RETURN_TO_IDLE' });
+    const nextIdle = appReducer(finalized, { type: 'RECOVERY_COMPLETED' });
 
     expect(finalized.issue).toMatchObject({ kind: 'device', finalization: 'succeeded' });
     expect(nextIdle).toEqual({
@@ -92,7 +92,27 @@ describe('app reducer lifecycle issue model', () => {
     expect(failed.state).toBe('error');
     expect(failed.issue).toMatchObject({ kind: 'fault', reason: 'storage-full' });
     expect(healthyAgain).toBe(failed);
-    expect(appReducer(failed, { type: 'RETURN_TO_IDLE' })).toBe(failed);
+    expect(appReducer(failed, { type: 'RECOVERY_COMPLETED' })).toBe(failed);
+  });
+
+  it('clears healthy device recovery without leaving Setup', () => {
+    const interrupted = appReducer(initialAppViewState, {
+      type: 'DEVICE_INTERRUPTED',
+      device: 'video',
+      reason: 'stalled'
+    });
+    const recovered = appReducer(interrupted, { type: 'RECOVERY_COMPLETED' });
+
+    expect(interrupted).toEqual({
+      state: 'setup',
+      issue: {
+        kind: 'device',
+        device: 'video',
+        reason: 'stalled',
+        finalization: 'succeeded'
+      }
+    });
+    expect(recovered).toEqual(initialAppViewState);
   });
 
   it('derives concise fault presentation without storing duplicate copy', () => {
