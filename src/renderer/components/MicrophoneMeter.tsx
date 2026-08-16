@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import type { AudioLevelReading, AudioSignalStatus } from '../audio-level';
 
 interface MicrophoneMeterProps {
   reading: AudioLevelReading;
   showLabel?: boolean;
-  compact?: boolean;
   distanceCheck?: boolean;
 }
 
 const BAR_THRESHOLDS = [3, 6, 10, 15, 22, 32, 46, 64];
+const SEGMENT_THRESHOLDS = [5, 15, 25, 35, 45, 55, 65, 75, 85, 95];
 type SpeakingDistance = 'idle' | 'far' | 'good' | 'close';
 
 function getSpeakingDistance(status: AudioSignalStatus): SpeakingDistance {
@@ -25,13 +25,6 @@ function getSpeakingDistance(status: AudioSignalStatus): SpeakingDistance {
   }
 }
 
-const DISTANCE_LABELS: Record<SpeakingDistance, string> = {
-  idle: 'Say something',
-  far: 'Move a little closer',
-  good: 'Perfect distance',
-  close: 'A little too close'
-};
-
 const SIGNAL_LABELS: Record<AudioSignalStatus, string> = {
   silent: 'Waiting for speech',
   quiet: 'Voice is too quiet',
@@ -40,67 +33,31 @@ const SIGNAL_LABELS: Record<AudioSignalStatus, string> = {
   clipping: 'Signal is clipping'
 };
 
+function formatDbfs(value: number): string {
+  return Number.isFinite(value) ? `${Math.round(value)} dBFS` : '-∞ dBFS';
+}
+
 export function MicrophoneMeter({
   reading,
   showLabel = false,
-  compact = false,
   distanceCheck = false
 }: MicrophoneMeterProps): ReactElement {
   const percentage = Math.round(reading.level * 100);
-  const peakPercentage = Math.round(reading.peakLevel * 100);
-  const candidateDistance = getSpeakingDistance(reading.status);
-  const [speakingDistance, setSpeakingDistance] =
-    useState<SpeakingDistance>(candidateDistance);
-
-  useEffect(() => {
-    if (candidateDistance === speakingDistance) {
-      return undefined;
-    }
-
-    const timer = window.setTimeout(() => {
-      setSpeakingDistance(candidateDistance);
-    }, 550);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [candidateDistance, speakingDistance]);
+  const technicalReadout = `${formatDbfs(reading.rmsDbfs)} · peak ${formatDbfs(reading.peakDbfs)}`;
+  const speakingDistance = getSpeakingDistance(reading.status);
 
   if (distanceCheck) {
     return (
       <div
         className={`speaking-distance speaking-distance--${speakingDistance}`}
         role="meter"
-        aria-label={`Speaking distance: ${DISTANCE_LABELS[speakingDistance]}`}
+        aria-label={`Microphone level: ${SIGNAL_LABELS[reading.status]}`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percentage}
       >
-        <span className="speaking-distance-prompt">Microphone check</span>
+        <span className="guest-microphone-label" aria-hidden="true">Mic</span>
         <span className="microphone-bars microphone-bars--distance" aria-hidden="true">
-          {BAR_THRESHOLDS.map((threshold) => (
-            <i
-              key={threshold}
-              className={percentage >= threshold ? 'is-active' : ''}
-            />
-          ))}
-        </span>
-        <strong aria-live="polite">{DISTANCE_LABELS[speakingDistance]}</strong>
-      </div>
-    );
-  }
-
-  if (compact) {
-    return (
-      <div
-        className="microphone-compact"
-        role="meter"
-        aria-label="Speaking level"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percentage}
-      >
-        <span className="microphone-bars" aria-hidden="true">
           {BAR_THRESHOLDS.map((threshold) => (
             <i
               key={threshold}
@@ -113,41 +70,32 @@ export function MicrophoneMeter({
   }
 
   return (
-    <div className="microphone-meter">
+    <div
+      className={`setup-meter setup-meter--${reading.status}`}
+      role="meter"
+      aria-label={`Microphone level: ${reading.status}`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percentage}
+    >
       {showLabel ? (
-        <div className="microphone-label">
+        <div className="setup-meter-header">
           <span>Processed voice level</span>
-          <strong className={`microphone-signal microphone-signal--${reading.status}`}>
-            {SIGNAL_LABELS[reading.status]}
-          </strong>
+          <strong>{SIGNAL_LABELS[reading.status]}</strong>
         </div>
       ) : null}
-      <div
-        className="microphone-track"
-        role="meter"
-        aria-label="Microphone level"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percentage}
-      >
-        <div
-          className="microphone-level"
-          style={{ width: `${percentage}%` }}
-        />
-        <span
-          className="microphone-peak"
-          style={{ left: `${peakPercentage}%` }}
-          aria-hidden="true"
-        />
-      </div>
+      <span className="setup-meter-segments" aria-hidden="true">
+        {SEGMENT_THRESHOLDS.map((threshold) => (
+          <i
+            key={threshold}
+            className={percentage >= threshold ? 'is-active' : ''}
+          />
+        ))}
+      </span>
       {showLabel ? (
-        <div className="microphone-readout" aria-live="polite">
+        <div className="setup-meter-readout" aria-live="polite">
           <span>Speak normally into the microphone.</span>
-          <strong>
-            {Number.isFinite(reading.rmsDbfs)
-              ? `${Math.round(reading.rmsDbfs)} dBFS`
-              : '-∞ dBFS'}
-          </strong>
+          <strong>{technicalReadout}</strong>
         </div>
       ) : null}
     </div>

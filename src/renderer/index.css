@@ -366,14 +366,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
   opacity: 0.72;
 }
 
-.guest-machine-frame {
-  position: absolute;
-  z-index: 2;
-  inset: clamp(1.15rem, 1.55vw, 1.85rem);
-  border: 1px solid color-mix(in srgb, var(--color-moss-strong) 72%, transparent);
-  pointer-events: none;
-}
-
 /* Guest attract screen */
 .idle-layout {
   position: relative;
@@ -969,8 +961,7 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
   line-height: 1.35;
 }
 
-.recording-badge,
-.microphone-compact {
+.recording-badge {
   position: absolute;
   z-index: 4;
   display: flex;
@@ -1006,14 +997,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
 
 .recording-badge .record-dot {
   animation: recording-dot-pulse 1.4s ease-in-out infinite;
-}
-
-.microphone-compact {
-  bottom: var(--overlay-inset);
-  left: var(--overlay-inset);
-  padding: 0.7rem 0.9rem;
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--color-paper) 20%, transparent);
 }
 
 .microphone-bars {
@@ -1848,53 +1831,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
     opacity: 0.62;
     box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-record) 9%, transparent);
   }
-}
-
-/* Durable save and completion states */
-.saving-message {
-  position: relative;
-  z-index: 3;
-  display: grid;
-  width: min(100% - 5rem, 46rem);
-  height: 100%;
-  margin: 0 auto;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
-}
-
-.saving-spinner {
-  width: clamp(3.5rem, 6vw, 5rem);
-  margin-bottom: 1.4rem;
-  aspect-ratio: 1;
-  border: 5px solid var(--color-paper-strong);
-  border-top-color: var(--color-moss);
-  border-radius: 50%;
-  animation: loading-spin 850ms linear infinite;
-}
-
-.saving-message p {
-  margin: 0 0 0.65rem;
-  color: var(--color-amber);
-  font-family: var(--font-instrument);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.saving-message h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(3.4rem, 7vw, 6.5rem);
-  font-weight: 500;
-  line-height: 0.92;
-}
-
-.saving-message > span:last-child {
-  margin-top: 1.2rem;
-  color: var(--color-ink-muted);
-  font-size: 0.86rem;
 }
 
 .end-machine-layout {
@@ -3068,9 +3004,8 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   visibility: hidden;
 }
 
-/* Camera, recording, and saving use one stable CRT viewport. */
-.camera-session-layout,
-.saving-camera-stage {
+/* Camera and recording use one stable CRT viewport. */
+.camera-session-layout {
   position: relative;
   width: 100%;
   height: 100%;
@@ -3078,8 +3013,7 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   min-height: 0;
 }
 
-.camera-stage,
-.saving-camera-stage {
+.camera-stage {
   position: relative;
   width: 100%;
   height: 100%;
@@ -3125,11 +3059,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   pointer-events: none;
 }
 
-.saving-camera-stage .camera-stage-video {
-  filter: brightness(0.42) saturate(0.72);
-  transition: filter 320ms var(--ease-standard);
-}
-
 .camera-recovery-status {
   position: absolute;
   z-index: 8;
@@ -3164,7 +3093,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
 
 /* Physical right-rail controls */
 .session-rail-controls,
-.saving-rail,
 .end-controls {
   width: min(100%, 17rem);
   min-width: 0;
@@ -3314,16 +3242,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
 
 .speaking-distance--close .microphone-bars--distance i.is-active {
   background: var(--color-record-ink);
-}
-
-.microphone-technical-readout {
-  flex-basis: 100%;
-  color: var(--color-camera-ink-muted);
-  font-family: var(--font-instrument);
-  font-size: 0.62rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
 }
 
 .record-action {
@@ -4170,44 +4088,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   }
 }
 
-/* Saving is truthful and non-interactive until durable persistence reports success. */
-.saving-screen .guest-machine-crt-content {
-  animation: saving-content-reveal 320ms var(--ease-standard) both;
-}
-
-.saving-rail {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  color: var(--color-camera-ink);
-}
-
-.saving-spinner {
-  width: clamp(3rem, 5vw, 4.5rem);
-  margin-bottom: 1.4rem;
-  aspect-ratio: 1;
-  border: 4px solid color-mix(in srgb, var(--color-paper) 56%, var(--color-camera));
-  border-top-color: var(--color-amber);
-  border-radius: 50%;
-  animation: loading-spin 850ms linear infinite;
-}
-
-.saving-rail h1 {
-  margin: 0.7rem 0 0;
-  color: var(--color-camera-ink);
-  font-family: var(--font-display);
-  font-size: clamp(2.5rem, 4vw, 4rem);
-  font-weight: 500;
-  line-height: 0.92;
-}
-
-.saving-rail > span:last-child {
-  margin-top: 1rem;
-  color: var(--color-camera-ink-muted);
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
 /* Approved ending #end-1 */
 .end-crt-content {
   display: flex;
@@ -4450,16 +4330,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   }
 }
 
-@keyframes saving-content-reveal {
-  from {
-    opacity: 0.84;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes end-content-reveal {
   from {
     filter: brightness(0.72);
@@ -4563,9 +4433,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
     font-size: clamp(1.45rem, 3vw, 2rem);
   }
 
-  .saving-rail h1 {
-    font-size: clamp(2.4rem, 6vw, 3.6rem);
-  }
 }
 
 @media (max-width: 760px), (max-aspect-ratio: 3 / 4) {
@@ -4736,7 +4603,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   html[data-crt-transition="opening"] .guest-machine-crt-switch-line,
   .idle-message-stack,
   .idle-start-prompt,
-  .saving-spinner,
   .rail-kicker--recording .status-dot,
   .camera-recovery-status span {
     animation: none !important;
@@ -5094,7 +4960,7 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   }
 }
 
-/* Thank-you settles into view as the CRT reopens; saving continues separately. */
+/* Thank-you settles into view as the CRT reopens. */
 .end-screen .end-crt-content {
   animation: end-content-reveal 560ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
 }
