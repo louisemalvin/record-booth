@@ -397,16 +397,22 @@ export function useRecorder({
     return () => {
       clearTimer();
       const recorder = recorderRef.current;
+      const session = sessionRef.current;
 
       if (recorder && recorder.state !== 'inactive') {
         try {
-          stop('track-ended');
+          if (session) {
+            session.stopping = true;
+            session.completion = 'incomplete';
+          }
+
+          recorder.stop();
         } catch {
           // The renderer is closing; the main process keeps the partial for recovery.
         }
       }
     };
-  }, [clearTimer, stop]);
+  }, [clearTimer]);
 
   return { ...state, start, stop };
 }
