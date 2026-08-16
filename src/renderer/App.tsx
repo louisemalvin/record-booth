@@ -452,9 +452,11 @@ export function App(): ReactElement {
 
   const recorder = useRecorder({
     videoStream: streams.videoStream,
+    rawAudioStream: streams.audioStream,
     audioStream: audioEngine.processedStream,
     maximumDurationSeconds: settings?.maximumDurationSeconds ?? 120,
     onStopRequested: handleStopRequested,
+    onTrackInterrupted: handleTrackEndedWithState,
     onError: handleRecorderError,
     onFinalizationError: handleFinalizationError
   });
