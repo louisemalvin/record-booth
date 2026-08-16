@@ -53,4 +53,9 @@ describe('settings', () => {
     expect(settings.echoCancellation).toBe(false);
     expect(settings.microphoneGainDb).toBe(MAXIMUM_MICROPHONE_GAIN_DB);
   });
+
+  it('treats reserved microphone aliases as unconfigured', () => {
+    expect(normalizeSettings({ audioDeviceId: 'default' }).audioDeviceId).toBe('');
+    expect(normalizeSettings({ audioDeviceId: 'communications' }).audioDeviceId).toBe('');
+  });
 });

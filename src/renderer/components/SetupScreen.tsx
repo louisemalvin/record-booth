@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { AppSettings } from '../../shared/types';
+import { isReservedAudioDeviceId } from '../../shared/settings';
 import {
   MAXIMUM_DURATION_SECONDS,
   MAXIMUM_MICROPHONE_GAIN_DB,
@@ -26,6 +27,7 @@ interface SetupScreenProps {
   canStart: boolean;
   isRecoveringCamera: boolean;
   technicalError: string | null;
+  recoveryNotice: string | null;
   onVideoDeviceChange: (deviceId: string) => void;
   onAudioDeviceChange: (deviceId: string) => void;
   onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
@@ -53,6 +55,7 @@ export function SetupScreen({
   canStart,
   isRecoveringCamera,
   technicalError,
+  recoveryNotice,
   onVideoDeviceChange,
   onAudioDeviceChange,
   onSettingChange,
@@ -68,6 +71,7 @@ export function SetupScreen({
     !videoDevices.some((device) => device.deviceId === settings.videoDeviceId);
   const selectedMicrophoneUnavailable =
     settings.audioDeviceId.length > 0 &&
+    !isReservedAudioDeviceId(settings.audioDeviceId) &&
     !audioDevices.some((device) => device.deviceId === settings.audioDeviceId);
   const resolution = videoDetails?.width && videoDetails.height
     ? `${videoDetails.width} × ${videoDetails.height}`
@@ -75,6 +79,9 @@ export function SetupScreen({
   const frameRate = videoDetails?.frameRate
     ? `${Math.round(videoDetails.frameRate)} fps`
     : 'Waiting';
+  const selectableAudioDevices = audioDevices.filter(
+    (device) => !isReservedAudioDeviceId(device.deviceId)
+  );
 
   return (
     <main className="booth-screen setup-screen">
@@ -166,7 +173,7 @@ export function SetupScreen({
                   Selected microphone unavailable
                 </option>
               ) : null}
-              {audioDevices.map((device, index) => (
+              {selectableAudioDevices.map((device, index) => (
                 <option key={device.deviceId} value={device.deviceId}>
                   {deviceLabel(device, index, 'Microphone')}
                 </option>
@@ -262,6 +269,12 @@ export function SetupScreen({
               />
             </div>
           </div>
+
+          {recoveryNotice ? (
+            <p className="setup-notice" role="status">
+              {recoveryNotice}
+            </p>
+          ) : null}
 
           {technicalError ? (
             <p className="setup-error" role="alert">

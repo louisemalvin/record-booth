@@ -1,14 +1,14 @@
 import type { ReactElement, ReactNode } from 'react';
+import type { DeviceRecoveryState } from '../state/app-reducer';
+import { deviceRecoveryPresentation } from '../state/app-reducer';
 import { CameraPreview } from './CameraPreview';
 import { GuestMachineShell } from './GuestMachineShell';
 
 interface CameraSessionLayoutProps {
   videoStream: MediaStream | null;
   controls: ReactNode;
-  isRecoveringCamera?: boolean;
+  recovery?: DeviceRecoveryState | null;
   isWrapping?: boolean;
-  recoveryHeading?: string | null;
-  recoveryInstruction?: string | null;
   onVideoChecking?: () => void;
   onVideoHealthy?: () => void;
   onVideoStalled?: () => void;
@@ -17,14 +17,15 @@ interface CameraSessionLayoutProps {
 export function CameraSessionLayout({
   videoStream,
   controls,
-  isRecoveringCamera = false,
+  recovery = null,
   isWrapping = false,
-  recoveryHeading = null,
-  recoveryInstruction = null,
   onVideoChecking,
   onVideoHealthy,
   onVideoStalled
 }: CameraSessionLayoutProps): ReactElement {
+  const recoveryPresentation = recovery ? deviceRecoveryPresentation(recovery) : null;
+  const isRecoveringCamera = recovery?.device === 'video';
+
   return (
     <GuestMachineShell
       className={`camera-session-screen${isWrapping ? ' camera-session-screen--wrapping' : ''}`}
@@ -45,16 +46,16 @@ export function CameraSessionLayout({
               <span>Connect a camera to enable recording.</span>
             </div>
           ) : null}
-          {isRecoveringCamera && !recoveryHeading ? (
+          {isRecoveringCamera && !recoveryPresentation ? (
             <div className="camera-recovery-status" role="status">
               <span aria-hidden="true" />
               Reopening camera
             </div>
           ) : null}
-          {recoveryHeading ? (
+          {recoveryPresentation ? (
             <div className="device-recovery-message" role="status" aria-live="assertive">
-              <strong>{recoveryHeading}</strong>
-              {recoveryInstruction ? <span>{recoveryInstruction}</span> : null}
+              <strong>{recoveryPresentation.heading}</strong>
+              <span>{recoveryPresentation.instruction}</span>
             </div>
           ) : null}
           {isWrapping ? (

@@ -7,6 +7,12 @@ export const DEFAULT_MICROPHONE_GAIN_DB = 6;
 export const MINIMUM_MICROPHONE_GAIN_DB = -6;
 export const MAXIMUM_MICROPHONE_GAIN_DB = 18;
 
+export const RESERVED_AUDIO_DEVICE_IDS = new Set(['default', 'communications']);
+
+export function isReservedAudioDeviceId(deviceId: string): boolean {
+  return RESERVED_AUDIO_DEVICE_IDS.has(deviceId.trim().toLowerCase());
+}
+
 export function createDefaultSettings(defaultOutputDirectory = ''): AppSettings {
   return {
     videoDeviceId: '',
@@ -53,7 +59,10 @@ export function normalizeSettings(
     videoDeviceId:
       typeof candidate.videoDeviceId === 'string' ? candidate.videoDeviceId : defaults.videoDeviceId,
     audioDeviceId:
-      typeof candidate.audioDeviceId === 'string' ? candidate.audioDeviceId : defaults.audioDeviceId,
+      typeof candidate.audioDeviceId === 'string' &&
+      !isReservedAudioDeviceId(candidate.audioDeviceId)
+        ? candidate.audioDeviceId
+        : defaults.audioDeviceId,
     outputDirectory:
       typeof candidate.outputDirectory === 'string' && candidate.outputDirectory.trim().length > 0
         ? candidate.outputDirectory

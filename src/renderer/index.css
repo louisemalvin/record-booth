@@ -1639,6 +1639,17 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
   line-height: 1.45;
 }
 
+.setup-notice {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 24%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+  background: color-mix(in srgb, var(--color-paper) 48%, transparent);
+  color: var(--color-camera-ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .setup-actions {
   display: flex;
   flex-wrap: wrap;

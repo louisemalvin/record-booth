@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createVideoTrackConstraints, requestMediaStreamWithTimeout } from '../media-stream';
+import { isReservedAudioDeviceId } from '../../shared/settings';
+import {
+  createAudioTrackConstraints,
+  createVideoTrackConstraints,
+  requestMediaStreamWithTimeout
+} from '../media-stream';
 
 export interface AudioProcessingSettings {
   echoCancellation: boolean;
@@ -77,7 +82,10 @@ function useVideoStream(
     let disposed = false;
     let stream: MediaStream | null = null;
     let track: MediaStreamTrack | null = null;
-    const handleEnded = (): void => onTrackEnded('video');
+    const handleEnded = (): void => {
+      console.error('The selected camera track ended.');
+      onTrackEnded('video');
+    };
 
     if (!enabled || !deviceId) {
       setState(EMPTY_VIDEO_STATE);
@@ -115,6 +123,7 @@ function useVideoStream(
           error: null
         });
       } catch (streamError) {
+        console.error('Could not open the selected camera.', streamError);
         stopStream(stream);
 
         if (!disposed) {
@@ -154,9 +163,12 @@ function useAudioStream(
     let disposed = false;
     let stream: MediaStream | null = null;
     let track: MediaStreamTrack | null = null;
-    const handleEnded = (): void => onTrackEnded('audio');
+    const handleEnded = (): void => {
+      console.error('The selected microphone track ended.');
+      onTrackEnded('audio');
+    };
 
-    if (!enabled || !deviceId) {
+    if (!enabled || !deviceId || isReservedAudioDeviceId(deviceId)) {
       setState(EMPTY_AUDIO_STATE);
       return undefined;
     }
@@ -168,12 +180,11 @@ function useAudioStream(
         stream = await requestMediaStreamWithTimeout(() =>
           navigator.mediaDevices.getUserMedia({
             video: false,
-            audio: {
-              deviceId: { exact: deviceId },
+            audio: createAudioTrackConstraints(deviceId, {
               echoCancellation,
               noiseSuppression,
               autoGainControl
-            }
+            })
           })
         );
 
@@ -191,6 +202,7 @@ function useAudioStream(
         track.addEventListener('ended', handleEnded);
         setState({ stream, isLoading: false, error: null });
       } catch (streamError) {
+        console.error('Could not open the selected microphone.', streamError);
         stopStream(stream);
 
         if (!disposed) {

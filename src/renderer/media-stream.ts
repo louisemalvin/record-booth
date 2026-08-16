@@ -63,3 +63,19 @@ export function createVideoTrackConstraints(
     frameRate: { ideal: 30, max: 30 }
   };
 }
+
+export function createAudioTrackConstraints(
+  deviceId: string,
+  processing: {
+    echoCancellation: boolean;
+    noiseSuppression: boolean;
+    autoGainControl: boolean;
+  }
+): MediaTrackConstraints {
+  return {
+    deviceId: { exact: deviceId },
+    echoCancellation: processing.echoCancellation,
+    noiseSuppression: processing.noiseSuppression,
+    autoGainControl: processing.autoGainControl
+  };
+}

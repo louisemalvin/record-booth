@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MEDIA_STREAM_OPEN_TIMEOUT_MS,
+  createAudioTrackConstraints,
   createVideoTrackConstraints,
   requestMediaStreamWithTimeout
 } from './media-stream';
@@ -71,6 +72,23 @@ describe('createVideoTrackConstraints', () => {
       height: { ideal: 720 },
       aspectRatio: { ideal: 16 / 9 },
       frameRate: { ideal: 30, max: 30 }
+    });
+  });
+});
+
+describe('createAudioTrackConstraints', () => {
+  it('always requires the exact configured microphone ID', () => {
+    expect(
+      createAudioTrackConstraints('physical-microphone', {
+        echoCancellation: false,
+        noiseSuppression: true,
+        autoGainControl: false
+      })
+    ).toEqual({
+      deviceId: { exact: 'physical-microphone' },
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: false
     });
   });
 });

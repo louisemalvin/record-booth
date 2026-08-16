@@ -1,38 +1,126 @@
 import { describe, expect, it } from 'vitest';
-import { appReducer, initialAppViewState } from './app-reducer';
+import { appReducer, faultReasonFromMessage, initialAppViewState } from './app-reducer';
 
-describe('app reducer', () => {
-  it('models the normal guest flow without a blocking finalization state', () => {
+describe('app reducer lifecycle issue model', () => {
+  it('models the normal guest flow and requires successful finalization before Idle', () => {
     const idle = appReducer(initialAppViewState, { type: 'START_BOOTH' });
     const ready = appReducer(idle, { type: 'BEGIN_SESSION' });
     const recording = appReducer(ready, { type: 'START_RECORDING' });
     const wrapping = appReducer(recording, { type: 'STOP_RECORDING' });
     const end = appReducer(wrapping, { type: 'WRAP_COMPLETE' });
-    const nextIdle = appReducer(end, { type: 'END_COMPLETE' });
+    const pendingEnd = appReducer(end, { type: 'END_COMPLETE' });
+    const finalized = appReducer(end, { type: 'FINALIZATION_SUCCEEDED' });
+    const nextIdle = appReducer(finalized, { type: 'END_COMPLETE' });
 
-    expect([
-      idle.state,
-      ready.state,
-      recording.state,
-      wrapping.state,
-      end.state,
-      nextIdle.state
-    ]).toEqual(['idle', 'ready', 'recording', 'wrapping', 'end', 'idle']);
+    expect([idle.state, ready.state, recording.state, wrapping.state, end.state]).toEqual([
+      'idle',
+      'ready',
+      'recording',
+      'wrapping',
+      'end'
+    ]);
+    expect(pendingEnd.state).toBe('error');
+    expect(finalized.issue).toEqual({ kind: 'none', finalization: 'succeeded' });
+    expect(nextIdle).toEqual({
+      state: 'idle',
+      issue: { kind: 'none', finalization: 'idle' }
+    });
   });
 
-  it('retains mapped error presentation details', () => {
-    expect(
-      appReducer(initialAppViewState, {
-        type: 'FAIL',
-        message: 'ENOSPC: no space left on device',
-        heading: 'Storage is full',
-        instruction: 'Restart the booth after freeing space.'
-      })
-    ).toEqual({
-      state: 'error',
-      errorMessage: 'ENOSPC: no space left on device',
-      errorHeading: 'Storage is full',
-      errorInstruction: 'Restart the booth after freeing space.'
+  it('holds an interrupted recording in device recovery while finalization is pending', () => {
+    const recording = {
+      state: 'recording' as const,
+      issue: { kind: 'none' as const, finalization: 'idle' as const }
+    };
+    const interrupted = appReducer(recording, {
+      type: 'DEVICE_INTERRUPTED',
+      device: 'audio',
+      reason: 'disconnected'
     });
+
+    expect(interrupted.issue).toEqual({
+      kind: 'device',
+      device: 'audio',
+      reason: 'disconnected',
+      finalization: 'pending'
+    });
+    expect(appReducer(interrupted, { type: 'RETURN_TO_IDLE' })).toBe(interrupted);
+  });
+
+  it('returns to a fresh Idle state only after successful incomplete finalization', () => {
+    const recording = {
+      state: 'recording' as const,
+      issue: { kind: 'none' as const, finalization: 'idle' as const }
+    };
+    const interrupted = appReducer(recording, {
+      type: 'DEVICE_INTERRUPTED',
+      device: 'video',
+      reason: 'disconnected'
+    });
+    const wrapping = appReducer(interrupted, { type: 'STOP_RECORDING' });
+    const finalized = appReducer(wrapping, { type: 'FINALIZATION_SUCCEEDED' });
+    const nextIdle = appReducer(finalized, { type: 'RETURN_TO_IDLE' });
+
+    expect(finalized.issue).toMatchObject({ kind: 'device', finalization: 'succeeded' });
+    expect(nextIdle).toEqual({
+      state: 'idle',
+      issue: { kind: 'none', finalization: 'idle' }
+    });
+  });
+
+  it('lets a recording or finalization fault win over device recovery forever', () => {
+    const recording = {
+      state: 'recording' as const,
+      issue: { kind: 'none' as const, finalization: 'idle' as const }
+    };
+    const interrupted = appReducer(recording, {
+      type: 'DEVICE_INTERRUPTED',
+      device: 'video',
+      reason: 'disconnected'
+    });
+    const failed = appReducer(interrupted, {
+      type: 'FAIL',
+      message: 'ENOSPC: no space left on device',
+      reason: 'storage-full'
+    });
+    const healthyAgain = appReducer(failed, {
+      type: 'DEVICE_INTERRUPTED',
+      device: 'video',
+      reason: 'disconnected'
+    });
+
+    expect(failed.state).toBe('error');
+    expect(failed.issue).toMatchObject({ kind: 'fault', reason: 'storage-full' });
+    expect(healthyAgain).toBe(failed);
+    expect(appReducer(failed, { type: 'RETURN_TO_IDLE' })).toBe(failed);
+  });
+
+  it('derives concise fault presentation without storing duplicate copy', () => {
+    const failed = appReducer(initialAppViewState, {
+      type: 'FAIL',
+      message: 'EACCES: permission denied',
+      reason: 'output-unavailable'
+    });
+
+    expect(failed).toEqual({
+      state: 'error',
+      issue: {
+        kind: 'fault',
+        reason: 'output-unavailable',
+        technicalMessage: 'EACCES: permission denied',
+        finalization: 'failed'
+      }
+    });
+  });
+
+  it('maps storage and output errno families to their concise reasons', () => {
+    expect(faultReasonFromMessage('ENOSPC: no space left on device')).toBe('storage-full');
+    expect(faultReasonFromMessage('EACCES: permission denied')).toBe('output-unavailable');
+    expect(faultReasonFromMessage('EROFS: read-only file system')).toBe('output-unavailable');
+    expect(faultReasonFromMessage('ENOENT: no such file')).toBe('output-unavailable');
+    expect(faultReasonFromMessage('EIO: input/output error')).toBe('output-unavailable');
+    expect(faultReasonFromMessage('Recording could not be finalized before timeout')).toBe(
+      'finalization-pending'
+    );
   });
 });

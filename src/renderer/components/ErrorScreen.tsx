@@ -1,29 +1,22 @@
 import type { ReactElement } from 'react';
+import type { FaultReason } from '../state/app-reducer';
+import { faultPresentation } from '../state/app-reducer';
 import { GrainOverlay } from './ui/GrainOverlay';
 
 interface ErrorScreenProps {
-  heading?: string | null;
-  instruction?: string | null;
-  detail?: string | null;
+  reason?: FaultReason;
 }
 
-export function ErrorScreen({
-  heading = null,
-  instruction = null,
-  detail = null
-}: ErrorScreenProps): ReactElement {
-  const visibleHeading = heading ?? 'Recording failed';
-  const visibleInstruction =
-    instruction ?? 'Restart the booth before recording another message.';
+export function ErrorScreen({ reason = 'recording-failed' }: ErrorScreenProps): ReactElement {
+  const { heading, instruction } = faultPresentation(reason);
 
   return (
     <main className="booth-screen error-screen">
       <GrainOverlay />
       <section>
         <p className="error-kicker">Out of service</p>
-        <h1>{visibleHeading}</h1>
-        <p>{visibleInstruction}</p>
-        {detail ? <p className="visually-hidden">{detail}</p> : null}
+        <h1>{heading}</h1>
+        <p>{instruction}</p>
       </section>
     </main>
   );

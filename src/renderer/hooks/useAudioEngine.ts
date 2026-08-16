@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   analyseAudioSamples,
   EMPTY_AUDIO_LEVEL,
@@ -22,11 +22,25 @@ function dbToGain(db: number): number {
   return 10 ** (db / 20);
 }
 
+export function isAudioProcessingReady(
+  sourceStream: MediaStream | null,
+  processedStream: MediaStream | null,
+  contextState: AudioContextState
+): boolean {
+  const sourceTrack = sourceStream?.getAudioTracks()[0];
+  const processedTrack = processedStream?.getAudioTracks()[0];
+
+  return (
+    contextState === 'running' &&
+    sourceTrack?.readyState === 'live' &&
+    processedTrack?.readyState === 'live'
+  );
+}
+
 export function useAudioEngine(
   sourceStream: MediaStream | null,
   gainDb: number
 ): AudioEngineState {
-  const contextRef = useRef<AudioContext | null>(null);
   const [state, setState] = useState<AudioEngineState>({
     processedStream: null,
     reading: EMPTY_AUDIO_LEVEL,
@@ -70,7 +84,6 @@ export function useAudioEngine(
       const destination = context.createMediaStreamDestination();
       const samples = new Float32Array(2048);
 
-      contextRef.current = context;
       highPass.type = 'highpass';
       highPass.frequency.value = 80;
       highPass.Q.value = 0.7;
@@ -98,24 +111,39 @@ export function useAudioEngine(
       }
 
       const updateContextReadiness = (): void => {
+        const isReady = isAudioProcessingReady(
+          sourceStream,
+          destination.stream,
+          context.state
+        );
+        const hasLiveProcessingTracks =
+          sourceTrack.readyState === 'live' && processedTrack.readyState === 'live';
+        const hasLiveSourceTrack = sourceTrack.readyState === 'live';
         setState((current) => ({
           ...current,
           processedStream: destination.stream,
-          isReady: context.state === 'running',
+          isReady,
           error:
-            context.state === 'running'
-              ? null
-              : context.state === 'closed'
-                ? 'The microphone processor closed unexpectedly.'
-                : current.error
+            context.state === 'closed'
+              ? 'The microphone processor closed unexpectedly.'
+              : context.state !== 'running'
+                ? 'The microphone processor is not ready.'
+                : hasLiveProcessingTracks
+                  ? null
+                  : hasLiveSourceTrack
+                    ? current.error
+                    : null
         }));
       };
 
       setState({
         processedStream: destination.stream,
         reading: EMPTY_AUDIO_LEVEL,
-        isReady: context.state === 'running',
-        error: null
+        isReady: isAudioProcessingReady(sourceStream, destination.stream, context.state),
+        error:
+          context.state === 'running' && processedTrack.readyState === 'live'
+            ? null
+            : 'The microphone processor is not ready.'
       });
 
       const updateMeter = (): void => {
@@ -131,7 +159,19 @@ export function useAudioEngine(
         updateContextReadiness();
       };
 
+      const handleSourceTrackEnded = (): void => {
+        console.error('The selected microphone source track ended.');
+        updateContextReadiness();
+      };
+
+      const handleProcessedTrackEnded = (): void => {
+        console.error('The processed microphone track ended.');
+        updateContextReadiness();
+      };
+
       context.addEventListener('statechange', handleContextStateChange);
+      sourceTrack.addEventListener('ended', handleSourceTrackEnded);
+      processedTrack.addEventListener('ended', handleProcessedTrackEnded);
 
       const resumeContext = (): void => {
         if (context.state === 'running' || context.state === 'closed') {
@@ -142,6 +182,7 @@ export function useAudioEngine(
         void context.resume().then(
           () => updateContextReadiness(),
           (resumeError: unknown) => {
+            console.error('Could not resume microphone processing.', resumeError);
             if (!disposed) {
               setState((current) => ({
                 ...current,
@@ -168,6 +209,8 @@ export function useAudioEngine(
         document.removeEventListener('visibilitychange', resumeContext);
         window.removeEventListener('pointerdown', resumeContext);
         context.removeEventListener('statechange', handleContextStateChange);
+        sourceTrack.removeEventListener('ended', handleSourceTrackEnded);
+        processedTrack.removeEventListener('ended', handleProcessedTrackEnded);
         source.disconnect();
         highPass.disconnect();
         compressor.disconnect();
@@ -175,11 +218,9 @@ export function useAudioEngine(
         analyser.disconnect();
         processedTrack.stop();
 
-        if (contextRef.current === context) {
-          contextRef.current = null;
-        }
-
-        void context.close().catch(() => undefined);
+        void context.close().catch((closeError: unknown) => {
+          console.error('Could not close the microphone AudioContext.', closeError);
+        });
       };
     } catch (error) {
       if (!disposed) {

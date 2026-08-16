@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isReservedAudioDeviceId } from '../../shared/settings';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -15,6 +16,23 @@ export interface MediaDeviceLists {
   isReady: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+}
+
+export function filterSelectableAudioDevices(devices: MediaDeviceInfo[]): MediaDeviceInfo[] {
+  return devices.filter(
+    (device) => device.kind === 'audioinput' && !isReservedAudioDeviceId(device.deviceId)
+  );
+}
+
+export function hasExactPhysicalAudioDevice(
+  devices: MediaDeviceInfo[],
+  deviceId: string
+): boolean {
+  return (
+    deviceId.length > 0 &&
+    !isReservedAudioDeviceId(deviceId) &&
+    filterSelectableAudioDevices(devices).some((device) => device.deviceId === deviceId)
+  );
 }
 
 export function useMediaDevices(enabled: boolean): MediaDeviceLists {
@@ -36,7 +54,7 @@ export function useMediaDevices(enabled: boolean): MediaDeviceLists {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       setVideoDevices(devices.filter((device) => device.kind === 'videoinput'));
-      setAudioDevices(devices.filter((device) => device.kind === 'audioinput'));
+      setAudioDevices(filterSelectableAudioDevices(devices));
       setError(null);
     } catch (enumerationError) {
       setError(`Could not enumerate media devices: ${describeError(enumerationError)}`);

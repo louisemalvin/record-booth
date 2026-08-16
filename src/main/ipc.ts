@@ -20,6 +20,19 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function withIpcLogging<T>(operation: string, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    console.error(`IPC ${operation} failed: ${errorMessage(error)}`, error);
+    throw error;
+  }
+}
+
 function parseStartRecordingFileRequest(value: unknown): StartRecordingFileRequest {
   if (typeof value !== 'object' || value === null) {
     throw new Error('The recording start request was invalid.');
@@ -88,79 +101,96 @@ export function registerIpcHandlers(
     return mainWindow;
   };
 
-  ipcMain.handle(IPC_CHANNELS.loadSettings, async () => {
-    currentSettings = await services.settingsStore.load();
-    return currentSettings;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.saveSettings, async (_event, settings: AppSettings) => {
-    currentSettings = await services.settingsStore.save(settings);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.chooseOutputDirectory, async () => {
-    const result = await dialog.showOpenDialog(requireMainWindow(), {
-      properties: ['openDirectory', 'createDirectory']
-    });
-
-    return result.canceled ? null : result.filePaths[0] ?? null;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.validateOutputDirectory, async (_event, directory: string) => {
-    return validateOutputDirectory(directory);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.startRecordingFile, async (_event, rawRequest: unknown) => {
-    const request = parseStartRecordingFileRequest(rawRequest);
-    if (!currentSettings) {
+  ipcMain.handle(IPC_CHANNELS.loadSettings, () =>
+    withIpcLogging(IPC_CHANNELS.loadSettings, async () => {
       currentSettings = await services.settingsStore.load();
-    }
+      return currentSettings;
+    })
+  );
 
-    return services.recordingStore.startRecordingFile(request, currentSettings.outputDirectory);
-  });
+  ipcMain.handle(IPC_CHANNELS.saveSettings, (_event, settings: AppSettings) =>
+    withIpcLogging(IPC_CHANNELS.saveSettings, async () => {
+      currentSettings = await services.settingsStore.save(settings);
+    })
+  );
+
+  ipcMain.handle(IPC_CHANNELS.chooseOutputDirectory, () =>
+    withIpcLogging(IPC_CHANNELS.chooseOutputDirectory, async () => {
+      const result = await dialog.showOpenDialog(requireMainWindow(), {
+        properties: ['openDirectory', 'createDirectory']
+      });
+
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    })
+  );
+
+  ipcMain.handle(IPC_CHANNELS.validateOutputDirectory, (_event, directory: string) =>
+    withIpcLogging(IPC_CHANNELS.validateOutputDirectory, () =>
+      Promise.resolve(validateOutputDirectory(directory))
+    )
+  );
+
+  ipcMain.handle(IPC_CHANNELS.startRecordingFile, (_event, rawRequest: unknown) =>
+    withIpcLogging(IPC_CHANNELS.startRecordingFile, async () => {
+      const request = parseStartRecordingFileRequest(rawRequest);
+      if (!currentSettings) {
+        currentSettings = await services.settingsStore.load();
+      }
+
+      return services.recordingStore.startRecordingFile(request, currentSettings.outputDirectory);
+    })
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.appendRecordingChunk,
-    async (_event, rawSessionId: unknown, rawSequence: unknown, rawData: unknown) => {
-      if (
-        !isNonEmptyString(rawSessionId) ||
-        typeof rawSequence !== 'number' ||
-        !Number.isInteger(rawSequence) ||
-        rawSequence < 0
-      ) {
-        throw new Error('The recording chunk request was invalid.');
-      }
+    (_event, rawSessionId: unknown, rawSequence: unknown, rawData: unknown) =>
+      withIpcLogging(IPC_CHANNELS.appendRecordingChunk, async () => {
+        if (
+          !isNonEmptyString(rawSessionId) ||
+          typeof rawSequence !== 'number' ||
+          !Number.isInteger(rawSequence) ||
+          rawSequence < 0
+        ) {
+          throw new Error('The recording chunk request was invalid.');
+        }
 
-      await services.recordingStore.appendRecordingChunk(
-        rawSessionId,
-        rawSequence,
-        parseChunkData(rawData)
-      );
-    }
+        await services.recordingStore.appendRecordingChunk(
+          rawSessionId,
+          rawSequence,
+          parseChunkData(rawData)
+        );
+      })
   );
 
-  ipcMain.handle(IPC_CHANNELS.finalizeRecordingFile, async (_event, rawRequest: unknown) => {
-    return services.recordingStore.finalizeRecordingFile(
-      parseFinalizeRecordingFileRequest(rawRequest)
-    );
-  });
+  ipcMain.handle(IPC_CHANNELS.finalizeRecordingFile, (_event, rawRequest: unknown) =>
+    withIpcLogging(IPC_CHANNELS.finalizeRecordingFile, () =>
+      services.recordingStore.finalizeRecordingFile(parseFinalizeRecordingFileRequest(rawRequest))
+    )
+  );
 
-  ipcMain.handle(IPC_CHANNELS.abandonRecordingFile, async (_event, rawSessionId: unknown) => {
-    if (!isNonEmptyString(rawSessionId)) {
-      throw new Error('The recording session ID is invalid.');
-    }
+  ipcMain.handle(IPC_CHANNELS.abandonRecordingFile, (_event, rawSessionId: unknown) =>
+    withIpcLogging(IPC_CHANNELS.abandonRecordingFile, async () => {
+      if (!isNonEmptyString(rawSessionId)) {
+        throw new Error('The recording session ID is invalid.');
+      }
 
-    await services.recordingStore.abandonRecordingFile(rawSessionId);
-  });
+      await services.recordingStore.abandonRecordingFile(rawSessionId);
+    })
+  );
 
-  ipcMain.handle(IPC_CHANNELS.recoverIncompleteRecordings, async () => {
-    if (!currentSettings) {
-      currentSettings = await services.settingsStore.load();
-    }
+  ipcMain.handle(IPC_CHANNELS.recoverIncompleteRecordings, () =>
+    withIpcLogging(IPC_CHANNELS.recoverIncompleteRecordings, async () => {
+      if (!currentSettings) {
+        currentSettings = await services.settingsStore.load();
+      }
 
-    return services.recordingStore.recoverIncompleteRecordings(currentSettings.outputDirectory);
-  });
+      return services.recordingStore.recoverIncompleteRecordings(currentSettings.outputDirectory);
+    })
+  );
 
-  ipcMain.handle(IPC_CHANNELS.enterKiosk, async () => {
-    enterKiosk(requireMainWindow());
-  });
+  ipcMain.handle(IPC_CHANNELS.enterKiosk, () =>
+    withIpcLogging(IPC_CHANNELS.enterKiosk, async () => {
+      enterKiosk(requireMainWindow());
+    })
+  );
 }
