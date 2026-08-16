@@ -37,6 +37,29 @@ export function isAudioProcessingReady(
   );
 }
 
+export function audioProcessingError(
+  sourceTrackState: MediaStreamTrackState,
+  processedTrackState: MediaStreamTrackState,
+  contextState: AudioContextState
+): string | null {
+  if (contextState === 'closed') {
+    return 'The microphone processor closed unexpectedly.';
+  }
+
+  if (contextState !== 'running') {
+    return 'The microphone processor is not ready.';
+  }
+
+  if (sourceTrackState !== 'live') {
+    // The source stream owns exact-device recovery messaging.
+    return null;
+  }
+
+  return processedTrackState === 'live'
+    ? null
+    : 'The processed microphone track stopped unexpectedly.';
+}
+
 export function useAudioEngine(
   sourceStream: MediaStream | null,
   gainDb: number
@@ -116,23 +139,11 @@ export function useAudioEngine(
           destination.stream,
           context.state
         );
-        const hasLiveProcessingTracks =
-          sourceTrack.readyState === 'live' && processedTrack.readyState === 'live';
-        const hasLiveSourceTrack = sourceTrack.readyState === 'live';
         setState((current) => ({
           ...current,
           processedStream: destination.stream,
           isReady,
-          error:
-            context.state === 'closed'
-              ? 'The microphone processor closed unexpectedly.'
-              : context.state !== 'running'
-                ? 'The microphone processor is not ready.'
-                : hasLiveProcessingTracks
-                  ? null
-                  : hasLiveSourceTrack
-                    ? current.error
-                    : null
+          error: audioProcessingError(sourceTrack.readyState, processedTrack.readyState, context.state)
         }));
       };
 
@@ -140,10 +151,7 @@ export function useAudioEngine(
         processedStream: destination.stream,
         reading: EMPTY_AUDIO_LEVEL,
         isReady: isAudioProcessingReady(sourceStream, destination.stream, context.state),
-        error:
-          context.state === 'running' && processedTrack.readyState === 'live'
-            ? null
-            : 'The microphone processor is not ready.'
+        error: audioProcessingError(sourceTrack.readyState, processedTrack.readyState, context.state)
       });
 
       const updateMeter = (): void => {

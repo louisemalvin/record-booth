@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAudioProcessingReady } from './useAudioEngine';
+import { audioProcessingError, isAudioProcessingReady } from './useAudioEngine';
 
 function audioStream(readyState: MediaStreamTrackState): MediaStream {
   const track = { kind: 'audio', readyState } as MediaStreamTrack;
@@ -15,5 +15,15 @@ describe('microphone processing readiness', () => {
     expect(isAudioProcessingReady(audioStream('live'), audioStream('ended'), 'running')).toBe(false);
     expect(isAudioProcessingReady(audioStream('live'), audioStream('live'), 'suspended')).toBe(false);
     expect(isAudioProcessingReady(audioStream('live'), audioStream('live'), 'closed')).toBe(false);
+  });
+
+  it('reports a failed processed track while leaving source disconnect copy to recovery', () => {
+    expect(audioProcessingError('live', 'ended', 'running')).toBe(
+      'The processed microphone track stopped unexpectedly.'
+    );
+    expect(audioProcessingError('ended', 'live', 'running')).toBeNull();
+    expect(audioProcessingError('live', 'live', 'suspended')).toBe(
+      'The microphone processor is not ready.'
+    );
   });
 });

@@ -21,6 +21,7 @@ interface RecordingSession {
   finalizationStarted: boolean;
   failureReported: boolean;
   completion: RecordingCompletionKind;
+  detachTrackListeners: () => void;
 }
 
 interface UseRecorderOptions {
@@ -114,6 +115,7 @@ export function useRecorder({
     }
 
     session.finalizationStarted = true;
+    session.detachTrackListeners();
     setState((current) => ({ ...current, finalizationState: 'pending' }));
 
     void (async () => {
@@ -276,6 +278,7 @@ export function useRecorder({
     startingRef.current = true;
     const startedAtMs = Date.now();
     let startedSessionId: string | null = null;
+    let startedSession: RecordingSession | null = null;
     let abandoned = false;
 
     const abandonStartedSession = async (): Promise<void> => {
@@ -327,9 +330,31 @@ export function useRecorder({
         stopping: false,
         finalizationStarted: false,
         failureReported: false,
-        completion: 'complete'
+        completion: 'complete',
+        detachTrackListeners: () => undefined
       };
 
+      const handleTrackEnded = (kind: RecorderTrackKind): void => {
+        if (session.stopping) {
+          return;
+        }
+
+        onTrackInterruptedRef.current(kind);
+        stop('track-ended');
+      };
+      const handleVideoTrackEnded = (): void => handleTrackEnded('video');
+      const handleAudioTrackEnded = (): void => handleTrackEnded('audio');
+
+      currentVideoTrack.addEventListener('ended', handleVideoTrackEnded);
+      currentRawAudioTrack.addEventListener('ended', handleAudioTrackEnded);
+      currentProcessedAudioTrack.addEventListener('ended', handleAudioTrackEnded);
+      session.detachTrackListeners = () => {
+        currentVideoTrack.removeEventListener('ended', handleVideoTrackEnded);
+        currentRawAudioTrack.removeEventListener('ended', handleAudioTrackEnded);
+        currentProcessedAudioTrack.removeEventListener('ended', handleAudioTrackEnded);
+      };
+
+      startedSession = session;
       sessionRef.current = session;
       recorderRef.current = recorder;
 
@@ -396,6 +421,7 @@ export function useRecorder({
 
       return true;
     } catch (startError) {
+      startedSession?.detachTrackListeners();
       recorderRef.current = null;
       sessionRef.current = null;
       clearTimer();

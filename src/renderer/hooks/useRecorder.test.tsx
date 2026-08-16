@@ -3,9 +3,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecorderController, RecorderTrackKind, StopReason } from './useRecorder';
 import { useRecorder } from './useRecorder';
 
-interface FakeTrack {
-  kind: 'audio' | 'video';
-  readyState: MediaStreamTrackState;
+class FakeTrack {
+  private readonly endedListeners = new Set<() => void>();
+
+  constructor(
+    readonly kind: 'audio' | 'video',
+    public readyState: MediaStreamTrackState = 'live'
+  ) {}
+
+  addEventListener(type: string, listener: () => void): void {
+    if (type === 'ended') {
+      this.endedListeners.add(listener);
+    }
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    if (type === 'ended') {
+      this.endedListeners.delete(listener);
+    }
+  }
+
+  end(): void {
+    this.readyState = 'ended';
+    this.endedListeners.forEach((listener) => listener());
+  }
 }
 
 class FakeMediaStream {
@@ -166,19 +187,15 @@ describe('useRecorder lifecycle', () => {
     vi.clearAllMocks();
   });
 
-  function streams(videoTrack: FakeTrack = { kind: 'video', readyState: 'live' }): {
+  function streams(videoTrack: FakeTrack = new FakeTrack('video')): {
     videoStream: MediaStream;
     rawAudioStream: MediaStream;
     audioStream: MediaStream;
   } {
     return {
       videoStream: new FakeMediaStream([videoTrack]) as unknown as MediaStream,
-      rawAudioStream: new FakeMediaStream([
-        { kind: 'audio', readyState: 'live' }
-      ]) as unknown as MediaStream,
-      audioStream: new FakeMediaStream([
-        { kind: 'audio', readyState: 'live' }
-      ]) as unknown as MediaStream
+      rawAudioStream: new FakeMediaStream([new FakeTrack('audio')]) as unknown as MediaStream,
+      audioStream: new FakeMediaStream([new FakeTrack('audio')]) as unknown as MediaStream
     };
   }
 
@@ -375,7 +392,7 @@ describe('useRecorder lifecycle', () => {
   it('abandons the zero-byte session when a selected source ends while opening', async () => {
     const startDeferred = deferred<{ sessionId: string }>();
     startRecordingFile.mockReturnValue(startDeferred.promise);
-    const sourceTrack = { kind: 'video' as const, readyState: 'live' as MediaStreamTrackState };
+    const sourceTrack = new FakeTrack('video');
     const onTrackInterrupted = vi.fn();
     const initial = streams(sourceTrack);
     const { controller, renderer } = await renderRecorder({
@@ -421,6 +438,51 @@ describe('useRecorder lifecycle', () => {
       expect.objectContaining({ completion: 'incomplete' })
     );
     expect(finalizeRecordingFile).toHaveBeenCalledTimes(1);
+    await act(async () => renderer.unmount());
+  });
+
+  it.each([
+    ['selected camera', 'video'] as const,
+    ['raw selected microphone', 'raw-audio'] as const,
+    ['processed microphone', 'processed-audio'] as const
+  ])('stops and finalizes incomplete when the %s track ends', async (_label, trackRole) => {
+    const videoTrack = new FakeTrack('video');
+    const rawAudioTrack = new FakeTrack('audio');
+    const processedAudioTrack = new FakeTrack('audio');
+    const onStopRequested = vi.fn();
+    const onTrackInterrupted = vi.fn();
+    const { controller, renderer } = await renderRecorder({
+      videoStream: new FakeMediaStream([videoTrack]) as unknown as MediaStream,
+      rawAudioStream: new FakeMediaStream([rawAudioTrack]) as unknown as MediaStream,
+      audioStream: new FakeMediaStream([processedAudioTrack]) as unknown as MediaStream,
+      onStopRequested,
+      onTrackInterrupted
+    });
+    await act(async () => {
+      await controller.start();
+    });
+
+    const interruptedTrack =
+      trackRole === 'video'
+        ? videoTrack
+        : trackRole === 'raw-audio'
+          ? rawAudioTrack
+          : processedAudioTrack;
+    await act(async () => {
+      interruptedTrack.end();
+      interruptedTrack.end();
+      await flushPromises();
+    });
+
+    expect(FakeMediaRecorder.instances[0]?.stopCalls).toBe(1);
+    expect(onTrackInterrupted).toHaveBeenCalledTimes(1);
+    expect(onTrackInterrupted).toHaveBeenCalledWith(trackRole === 'video' ? 'video' : 'audio');
+    expect(onStopRequested).toHaveBeenCalledTimes(1);
+    expect(onStopRequested).toHaveBeenCalledWith('track-ended');
+    expect(finalizeRecordingFile).toHaveBeenCalledTimes(1);
+    expect(finalizeRecordingFile).toHaveBeenCalledWith(
+      expect.objectContaining({ completion: 'incomplete' })
+    );
     await act(async () => renderer.unmount());
   });
 
