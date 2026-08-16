@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function useCountdown(durationSeconds: number, onComplete: () => void): number {
   const [remainingSeconds, setRemainingSeconds] = useState(durationSeconds);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   useEffect(() => {
     if (durationSeconds <= 0) {
@@ -19,14 +24,14 @@ export function useCountdown(durationSeconds: number, onComplete: () => void): n
 
       if (nextRemaining === 0) {
         window.clearInterval(timer);
-        onComplete();
+        onCompleteRef.current();
       }
     }, 100);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [durationSeconds, onComplete]);
+  }, [durationSeconds]);
 
   if (durationSeconds > 0 && remainingSeconds === 0) {
     return durationSeconds;
