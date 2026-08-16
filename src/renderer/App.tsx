@@ -60,6 +60,9 @@ function recordingFailurePresentation(message: string): {
     normalized.includes('eperm') ||
     normalized.includes('enoent') ||
     normalized.includes('eio') ||
+    normalized.includes('enotdir') ||
+    normalized.includes('eisdir') ||
+    normalized.includes('erofs') ||
     normalized.includes('read-only')
   ) {
     return {
