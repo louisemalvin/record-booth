@@ -485,7 +485,31 @@ export function App(): ReactElement {
     }
   }, [appView.state, recoveryKind, streams.error]);
 
+  useEffect(() => {
+    if (!audioEngine.error || appView.state === 'setup' || appView.state === 'error') {
+      return;
+    }
+
+    if (appView.state === 'recording') {
+      stopRecording('track-ended');
+    }
+
+    const message = `Recording failed: ${audioEngine.error}`;
+    const presentation = recordingFailurePresentation(message);
+    dispatch({ type: 'FAIL', message, ...presentation });
+  }, [appView.state, audioEngine.error, stopRecording]);
+
   const handleStartRecording = useCallback(async (): Promise<void> => {
+    if (!audioEngine.isReady) {
+      const message = 'Recording failed: the microphone processor is not ready.';
+      dispatch({
+        type: 'FAIL',
+        message,
+        ...recordingFailurePresentation(message)
+      });
+      return;
+    }
+
     const started = await startRecording();
 
     if (started) {
@@ -493,7 +517,7 @@ export function App(): ReactElement {
         dispatch({ type: 'START_RECORDING' });
       });
     }
-  }, [runCrtTransition, startRecording]);
+  }, [audioEngine.isReady, runCrtTransition, startRecording]);
 
   const handleVideoChecking = useCallback((): void => {
     setIsVideoHealthy(false);
@@ -769,7 +793,8 @@ export function App(): ReactElement {
                 (!isRecoveringCamera &&
                   isVideoHealthy &&
                   hasLiveTrack(streams.videoStream, 'video') &&
-                  hasLiveTrack(audioEngine.processedStream, 'audio')))
+                  hasLiveTrack(audioEngine.processedStream, 'audio') &&
+                  audioEngine.isReady))
             }
           />
         }
