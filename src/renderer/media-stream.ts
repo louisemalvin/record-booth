@@ -53,23 +53,10 @@ export function requestMediaStreamWithTimeout(
 }
 
 export function createVideoTrackConstraints(
-  deviceId: string,
-  compatibilityMode: boolean
+  deviceId: string
 ): MediaTrackConstraints {
-  const selectedDevice = deviceId ? { exact: deviceId } : undefined;
-
-  if (compatibilityMode) {
-    return {
-      deviceId: selectedDevice,
-      width: { ideal: 640, max: 640 },
-      height: { ideal: 360, max: 480 },
-      aspectRatio: { ideal: 16 / 9 },
-      frameRate: { ideal: 30, max: 30 }
-    };
-  }
-
   return {
-    deviceId: selectedDevice,
+    deviceId: { exact: deviceId },
     width: { ideal: 1280 },
     height: { ideal: 720 },
     aspectRatio: { ideal: 16 / 9 },

@@ -97,10 +97,22 @@ export function useAudioEngine(
         throw new Error('The audio processor did not produce a recording track.');
       }
 
+      const updateContextReadiness = (): void => {
+        setState((current) => ({
+          ...current,
+          processedStream: destination.stream,
+          isReady: context.state === 'running',
+          error:
+            context.state === 'running'
+              ? null
+              : current.error
+        }));
+      };
+
       setState({
         processedStream: destination.stream,
         reading: EMPTY_AUDIO_LEVEL,
-        isReady: true,
+        isReady: context.state === 'running',
         error: null
       });
 
@@ -112,13 +124,34 @@ export function useAudioEngine(
 
       meterTimer = window.setInterval(updateMeter, METER_INTERVAL_MS);
       updateMeter();
-      void context.resume().catch(() => undefined);
+
+      const handleContextStateChange = (): void => {
+        updateContextReadiness();
+      };
+
+      context.addEventListener('statechange', handleContextStateChange);
 
       const resumeContext = (): void => {
-        if (context.state === 'suspended') {
-          void context.resume().catch(() => undefined);
+        if (context.state === 'running' || context.state === 'closed') {
+          updateContextReadiness();
+          return;
         }
+
+        void context.resume().then(
+          () => updateContextReadiness(),
+          (resumeError: unknown) => {
+            if (!disposed) {
+              setState((current) => ({
+                ...current,
+                isReady: false,
+                error: `Could not resume microphone processing: ${describeError(resumeError)}`
+              }));
+            }
+          }
+        );
       };
+
+      resumeContext();
 
       document.addEventListener('visibilitychange', resumeContext);
       window.addEventListener('pointerdown', resumeContext, { passive: true });
@@ -132,6 +165,7 @@ export function useAudioEngine(
 
         document.removeEventListener('visibilitychange', resumeContext);
         window.removeEventListener('pointerdown', resumeContext);
+        context.removeEventListener('statechange', handleContextStateChange);
         source.disconnect();
         highPass.disconnect();
         compressor.disconnect();

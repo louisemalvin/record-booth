@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  createVideoTrackConstraints,
-  requestMediaStreamWithTimeout
-} from '../media-stream';
+import { createVideoTrackConstraints, requestMediaStreamWithTimeout } from '../media-stream';
 
 export interface AudioProcessingSettings {
   echoCancellation: boolean;
@@ -21,8 +18,6 @@ interface MediaStreamsState {
   audioStream: MediaStream | null;
   videoDetails: VideoTrackDetails | null;
   isLoading: boolean;
-  isLoadingVideo: boolean;
-  isLoadingAudio: boolean;
   error: string | null;
   restart: (kind: MediaTrackKind) => void;
 }
@@ -74,7 +69,6 @@ function useVideoStream(
   enabled: boolean,
   deviceId: string,
   restartToken: number,
-  compatibilityMode: boolean,
   onTrackEnded: (kind: MediaTrackKind) => void
 ): VideoStreamState {
   const [state, setState] = useState<VideoStreamState>(EMPTY_VIDEO_STATE);
@@ -85,23 +79,18 @@ function useVideoStream(
     let track: MediaStreamTrack | null = null;
     const handleEnded = (): void => onTrackEnded('video');
 
-    if (!enabled) {
+    if (!enabled || !deviceId) {
       setState(EMPTY_VIDEO_STATE);
       return undefined;
     }
 
-    setState({
-      stream: null,
-      details: null,
-      isLoading: true,
-      error: null
-    });
+    setState({ stream: null, details: null, isLoading: true, error: null });
 
     const openStream = async (): Promise<void> => {
       try {
         stream = await requestMediaStreamWithTimeout(() =>
           navigator.mediaDevices.getUserMedia({
-            video: createVideoTrackConstraints(deviceId, compatibilityMode),
+            video: createVideoTrackConstraints(deviceId),
             audio: false
           })
         );
@@ -146,7 +135,7 @@ function useVideoStream(
       track?.removeEventListener('ended', handleEnded);
       stopStream(stream);
     };
-  }, [compatibilityMode, deviceId, enabled, onTrackEnded, restartToken]);
+  }, [deviceId, enabled, onTrackEnded, restartToken]);
 
   return state;
 }
@@ -167,16 +156,12 @@ function useAudioStream(
     let track: MediaStreamTrack | null = null;
     const handleEnded = (): void => onTrackEnded('audio');
 
-    if (!enabled) {
+    if (!enabled || !deviceId) {
       setState(EMPTY_AUDIO_STATE);
       return undefined;
     }
 
-    setState({
-      stream: null,
-      isLoading: true,
-      error: null
-    });
+    setState({ stream: null, isLoading: true, error: null });
 
     const openStream = async (): Promise<void> => {
       try {
@@ -184,7 +169,7 @@ function useAudioStream(
           navigator.mediaDevices.getUserMedia({
             video: false,
             audio: {
-              deviceId: deviceId ? { exact: deviceId } : undefined,
+              deviceId: { exact: deviceId },
               echoCancellation,
               noiseSuppression,
               autoGainControl
@@ -204,11 +189,7 @@ function useAudioStream(
         }
 
         track.addEventListener('ended', handleEnded);
-        setState({
-          stream,
-          isLoading: false,
-          error: null
-        });
+        setState({ stream, isLoading: false, error: null });
       } catch (streamError) {
         stopStream(stream);
 
@@ -252,36 +233,13 @@ export function useMediaStreams(options: UseMediaStreamsOptions): MediaStreamsSt
     autoGainControl,
     onTrackEnded
   } = options;
-  const [videoRestartState, setVideoRestartState] = useState({
-    deviceId: videoDeviceId,
-    token: 0,
-    compatibilityMode: false
-  });
+  const [videoRestartToken, setVideoRestartToken] = useState(0);
   const [audioRestartToken, setAudioRestartToken] = useState(0);
-  const activeVideoRestartState =
-    videoRestartState.deviceId === videoDeviceId
-      ? videoRestartState
-      : {
-          deviceId: videoDeviceId,
-          token: 0,
-          compatibilityMode: false
-        };
-
-  useEffect(() => {
-    if (videoRestartState.deviceId !== videoDeviceId) {
-      setVideoRestartState({
-        deviceId: videoDeviceId,
-        token: 0,
-        compatibilityMode: false
-      });
-    }
-  }, [videoDeviceId, videoRestartState.deviceId]);
 
   const video = useVideoStream(
     enabled,
     videoDeviceId,
-    activeVideoRestartState.token,
-    activeVideoRestartState.compatibilityMode,
+    videoRestartToken,
     onTrackEnded
   );
   const audio = useAudioStream(
@@ -291,36 +249,20 @@ export function useMediaStreams(options: UseMediaStreamsOptions): MediaStreamsSt
     { echoCancellation, noiseSuppression, autoGainControl },
     onTrackEnded
   );
+
   const restart = useCallback((kind: MediaTrackKind): void => {
     if (kind === 'video') {
-      setVideoRestartState((current) => {
-        const activeState =
-          current.deviceId === videoDeviceId
-            ? current
-            : {
-                deviceId: videoDeviceId,
-                token: 0,
-                compatibilityMode: false
-              };
-
-        return {
-          ...activeState,
-          token: activeState.token + 1,
-          compatibilityMode: true
-        };
-      });
+      setVideoRestartToken((current) => current + 1);
     } else {
       setAudioRestartToken((current) => current + 1);
     }
-  }, [videoDeviceId]);
+  }, []);
 
   return {
     videoStream: video.stream,
     audioStream: audio.stream,
     videoDetails: video.details,
     isLoading: video.isLoading || audio.isLoading,
-    isLoadingVideo: video.isLoading,
-    isLoadingAudio: audio.isLoading,
     error: video.error ?? audio.error,
     restart
   };

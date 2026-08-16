@@ -4,40 +4,53 @@ import { GuestMachineShell } from './GuestMachineShell';
 interface EndScreenProps {
   remainingSeconds: number;
   interrupted?: boolean;
+  onReset?: () => void;
 }
 
 export function EndScreen({
   remainingSeconds,
-  interrupted = false
+  interrupted = false,
+  onReset
 }: EndScreenProps): ReactElement {
   return (
-    <GuestMachineShell className="end-screen">
-      <div className="end-machine-layout">
-        <section className="end-message" aria-labelledby="end-title">
-          <div className="guest-heart-rule" aria-hidden="true">
-            <span />
-            <i>♥</i>
-            <span />
-          </div>
-          <p className="end-kicker">
-            {interrupted ? 'Partial message saved safely' : 'Message saved'}
+    <GuestMachineShell
+      className={`end-screen${interrupted ? ' end-screen--interrupted' : ''}`}
+      rail={
+        <section
+          className="end-controls end-controls--ready"
+          aria-label="Booth reset"
+        >
+          <p className="reset-label">Resetting in</p>
+          <strong className="reset-count" aria-live="polite">
+            {String(remainingSeconds).padStart(2, '0')}
+          </strong>
+          {onReset ? (
+            <button type="button" className="reset-now" onClick={onReset}>
+              Reset now
+            </button>
+          ) : null}
+        </section>
+      }
+    >
+      <section className="end-crt-content" aria-labelledby="end-title">
+        <div className="end-letter end-letter--approved">
+          <h1 id="end-title" className="letter-thank">Thank you</h1>
+          <p className="letter-lines">
+            <span>for the message,</span>
+            <span>for being here,</span>
+            <span>for celebrating with us.</span>
           </p>
-          <h1 id="end-title">
-            Thank
-            <span>You.</span>
-          </h1>
-        </section>
-
-        <div className="end-divider" aria-hidden="true" />
-
-        <section className="end-status" aria-label="Booth reset">
-          <div className="saved-mark" aria-hidden="true">✓</div>
-          <span className="end-next-label">
-            {interrupted ? 'Equipment restarted - please try again' : 'Next guest'}
+          <p className="end-signoff">
+            With love,
+            <span>Louise &amp; Angel</span>
+          </p>
+        </div>
+        {interrupted ? (
+          <span className="visually-hidden" role="status">
+            The partial message was saved safely. Please try again.
           </span>
-          <strong aria-live="polite">00:{String(remainingSeconds).padStart(2, '0')}</strong>
-        </section>
-      </div>
+        ) : null}
+      </section>
     </GuestMachineShell>
   );
 }

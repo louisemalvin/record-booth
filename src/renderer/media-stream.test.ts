@@ -50,8 +50,12 @@ describe('requestMediaStreamWithTimeout', () => {
 });
 
 describe('createVideoTrackConstraints', () => {
+  it('always requires an exact selected camera ID', () => {
+    expect(createVideoTrackConstraints('')).toMatchObject({ deviceId: { exact: '' } });
+  });
+
   it('uses the selected device with the preferred capture profile', () => {
-    expect(createVideoTrackConstraints('camera-1', false)).toEqual({
+    expect(createVideoTrackConstraints('camera-1')).toEqual({
       deviceId: { exact: 'camera-1' },
       width: { ideal: 1280 },
       height: { ideal: 720 },
@@ -60,11 +64,11 @@ describe('createVideoTrackConstraints', () => {
     });
   });
 
-  it('caps recovery capture width while keeping a broadly compatible height', () => {
-    expect(createVideoTrackConstraints('camera-1', true)).toEqual({
+  it('keeps the configured capture profile during exact-device recovery', () => {
+    expect(createVideoTrackConstraints('camera-1')).toEqual({
       deviceId: { exact: 'camera-1' },
-      width: { ideal: 640, max: 640 },
-      height: { ideal: 360, max: 480 },
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
       aspectRatio: { ideal: 16 / 9 },
       frameRate: { ideal: 30, max: 30 }
     });

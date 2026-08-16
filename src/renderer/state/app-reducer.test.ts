@@ -2,32 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { appReducer, initialAppViewState } from './app-reducer';
 
 describe('app reducer', () => {
-  it('models the normal guest flow', () => {
+  it('models the normal guest flow without a blocking saving state', () => {
     const idle = appReducer(initialAppViewState, { type: 'START_BOOTH' });
     const ready = appReducer(idle, { type: 'BEGIN_SESSION' });
     const recording = appReducer(ready, { type: 'START_RECORDING' });
-    const saving = appReducer(recording, { type: 'STOP_RECORDING' });
-    const end = appReducer(saving, { type: 'SAVE_COMPLETE' });
+    const wrapping = appReducer(recording, { type: 'STOP_RECORDING' });
+    const end = appReducer(wrapping, { type: 'WRAP_COMPLETE' });
     const nextIdle = appReducer(end, { type: 'END_COMPLETE' });
 
     expect([
       idle.state,
       ready.state,
       recording.state,
-      saving.state,
+      wrapping.state,
       end.state,
       nextIdle.state
-    ]).toEqual([
-      'idle',
-      'ready',
-      'recording',
-      'saving',
-      'end',
-      'idle'
-    ]);
+    ]).toEqual(['idle', 'ready', 'recording', 'wrapping', 'end', 'idle']);
   });
 
-  it('returns to setup for organiser control', () => {
+  it('returns to setup when the application is relaunched', () => {
     const recording = appReducer(
       appReducer(
         appReducer(initialAppViewState, { type: 'START_BOOTH' }),
@@ -36,26 +29,24 @@ describe('app reducer', () => {
       { type: 'START_RECORDING' }
     );
 
-    expect(appReducer(recording, { type: 'RETURN_TO_SETUP' }).state).toBe('setup');
+    expect(appReducer(recording, { type: 'RETURN_TO_SETUP' })).toEqual(
+      initialAppViewState
+    );
   });
 
-  it('shows a fatal state when durable saving fails', () => {
-    const saving = appReducer(
-      appReducer(
-        appReducer(
-          appReducer(initialAppViewState, { type: 'START_BOOTH' }),
-          { type: 'BEGIN_SESSION' }
-        ),
-        { type: 'START_RECORDING' }
-      ),
-      { type: 'STOP_RECORDING' }
-    );
-
-    const failed = appReducer(saving, {
-      type: 'SAVE_FAILED',
-      message: 'Disk unavailable'
+  it('retains mapped error presentation details', () => {
+    expect(
+      appReducer(initialAppViewState, {
+        type: 'FAIL',
+        message: 'ENOSPC: no space left on device',
+        heading: 'Storage is full',
+        instruction: 'Restart the booth after freeing space.'
+      })
+    ).toEqual({
+      state: 'error',
+      errorMessage: 'ENOSPC: no space left on device',
+      errorHeading: 'Storage is full',
+      errorInstruction: 'Restart the booth after freeing space.'
     });
-
-    expect(failed).toEqual({ state: 'error', errorMessage: 'Disk unavailable' });
   });
 });

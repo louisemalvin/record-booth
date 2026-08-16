@@ -4,9 +4,9 @@ import {
   CAMERA_HEALTH_SAMPLE_MS,
   CAMERA_LOW_FPS_WARMUP_MS,
   MINIMUM_HEALTHY_CAMERA_FPS,
+  CAMERA_STALL_TIMEOUT_MS,
   calculateRecentFrameRate
 } from '../camera-frame-health';
-import { CAMERA_STALL_TIMEOUT_MS } from '../camera-recovery';
 
 interface CameraPreviewProps {
   stream: MediaStream | null;
@@ -98,7 +98,9 @@ export function CameraPreview({
       markFrame();
     };
 
-    video.addEventListener('timeupdate', handleTimeUpdate);
+    if (!supportsFrameCallbacks) {
+      video.addEventListener('timeupdate', handleTimeUpdate);
+    }
     requestNextFrame();
     void video.play().catch(() => undefined);
 
@@ -141,7 +143,9 @@ export function CameraPreview({
     return () => {
       window.clearInterval(watchdog);
       window.clearInterval(frameRateWatchdog);
-      video.removeEventListener('timeupdate', handleTimeUpdate);
+      if (!supportsFrameCallbacks) {
+        video.removeEventListener('timeupdate', handleTimeUpdate);
+      }
 
       if (frameCallbackId !== null && video.cancelVideoFrameCallback) {
         video.cancelVideoFrameCallback(frameCallbackId);

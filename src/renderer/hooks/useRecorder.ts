@@ -5,15 +5,22 @@ import {
   VIDEO_BITS_PER_SECOND,
   selectSupportedMimeType
 } from '../../shared/recording';
-import type { RecordingPayload } from '../../shared/types';
+import type { RecordingCompletionKind } from '../../shared/types';
 
-export type StopReason = 'manual' | 'maximum-duration' | 'track-ended' | 'organiser-exit';
+export type StopReason = 'manual' | 'maximum-duration' | 'track-ended';
+export type FinalizationState = 'idle' | 'pending' | 'succeeded' | 'failed';
 
 interface RecordingSession {
-  chunks: BlobPart[];
+  sessionId: string;
   mimeType: string;
   startedAtMs: number;
+  nextSequence: number;
+  appendChain: Promise<void>;
+  appendError: unknown | null;
   stopping: boolean;
+  finalizationStarted: boolean;
+  failureReported: boolean;
+  completion: RecordingCompletionKind;
 }
 
 interface UseRecorderOptions {
@@ -22,22 +29,28 @@ interface UseRecorderOptions {
   maximumDurationSeconds: number;
   onStopRequested: (reason: StopReason) => void;
   onError: (message: string) => void;
-  onSaveError: (message: string) => void;
-  onSaved: (filename: string) => void;
+  onFinalizationStarted: () => void;
+  onFinalized: (filename: string) => void;
+  onFinalizationError: (message: string) => void;
 }
 
 interface RecorderState {
   isRecording: boolean;
   remainingSeconds: number;
+  finalizationState: FinalizationState;
 }
 
 export interface RecorderController extends RecorderState {
-  start: () => boolean;
+  start: () => Promise<boolean>;
   stop: (reason?: StopReason) => void;
 }
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isInterruptedStop(reason: StopReason): boolean {
+  return reason === 'track-ended';
 }
 
 export function useRecorder({
@@ -46,16 +59,18 @@ export function useRecorder({
   maximumDurationSeconds,
   onStopRequested,
   onError,
-  onSaveError,
-  onSaved
+  onFinalizationStarted,
+  onFinalized,
+  onFinalizationError
 }: UseRecorderOptions): RecorderController {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const sessionRef = useRef<RecordingSession | null>(null);
-  const retainedFailedRecordingsRef = useRef<RecordingPayload[]>([]);
+  const startingRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const [state, setState] = useState<RecorderState>({
     isRecording: false,
-    remainingSeconds: maximumDurationSeconds
+    remainingSeconds: maximumDurationSeconds,
+    finalizationState: 'idle'
   });
 
   const clearTimer = useCallback((): void => {
@@ -65,40 +80,56 @@ export function useRecorder({
     }
   }, []);
 
-  const handOffRecording = useCallback(
-    (session: RecordingSession, mimeType: string): void => {
-      const durationMs = Math.max(0, Date.now() - session.startedAtMs);
-      const blob = new Blob(session.chunks, { type: mimeType });
+  const finalizeSession = useCallback(
+    (session: RecordingSession): void => {
+      if (session.finalizationStarted) {
+        return;
+      }
+
+      session.finalizationStarted = true;
+      setState((current) => ({ ...current, finalizationState: 'pending' }));
+      onFinalizationStarted();
 
       void (async () => {
-        let payload: RecordingPayload | null = null;
-
         try {
-          const data = await blob.arrayBuffer();
-          payload = {
-            data,
-            mimeType,
-            startedAt: new Date(session.startedAtMs).toISOString(),
-            durationMs
-          };
-          const result = await window.booth.saveRecording(payload);
+          await session.appendChain;
 
-          if (!result.accepted) {
-            onSaveError(result.error ?? 'The recording could not be accepted for saving.');
-            return;
+          if (session.appendError) {
+            throw session.appendError;
           }
 
-          session.chunks.length = 0;
-          onSaved(result.filename ?? 'recording.webm');
-        } catch (saveError) {
-          if (payload) {
-            retainedFailedRecordingsRef.current.push(payload);
+          const result = await window.booth.finalizeRecordingFile({
+            sessionId: session.sessionId,
+            durationMs: Math.max(0, Date.now() - session.startedAtMs),
+            completion: session.completion
+          });
+
+          setState((current) => ({ ...current, finalizationState: 'succeeded' }));
+          onFinalized(result.filename);
+        } catch (finalizeError) {
+          const message = `Recording failed: ${describeError(finalizeError)}`;
+          setState((current) => ({ ...current, finalizationState: 'failed' }));
+
+          try {
+            await window.booth.abandonRecordingFile(session.sessionId);
+          } catch (abandonError) {
+            console.error(
+              `Could not abandon recording session ${session.sessionId}: ${describeError(abandonError)}`
+            );
           }
-          onSaveError(`The recording could not be handed to the save queue: ${describeError(saveError)}`);
+
+          if (!session.failureReported) {
+            session.failureReported = true;
+            onFinalizationError(message);
+          }
+        } finally {
+          if (sessionRef.current === session) {
+            sessionRef.current = null;
+          }
         }
       })();
     },
-    [onSaveError, onSaved]
+    [onFinalizationError, onFinalizationStarted, onFinalized]
   );
 
   const stop = useCallback(
@@ -111,8 +142,13 @@ export function useRecorder({
       }
 
       session.stopping = true;
+      session.completion = isInterruptedStop(reason) ? 'incomplete' : 'complete';
       clearTimer();
-      setState((current) => ({ ...current, isRecording: false }));
+      setState((current) => ({
+        ...current,
+        isRecording: false,
+        finalizationState: 'pending'
+      }));
       onStopRequested(reason);
 
       try {
@@ -121,97 +157,192 @@ export function useRecorder({
         }
       } catch (stopError) {
         recorderRef.current = null;
-        sessionRef.current = null;
-        handOffRecording(session, recorder.mimeType || session.mimeType);
-        onError(`The recording could not be stopped cleanly: ${describeError(stopError)}`);
+        finalizeSession(session);
+        onError(`Recording failed: ${describeError(stopError)}`);
       }
     },
-    [clearTimer, handOffRecording, onError, onStopRequested]
+    [clearTimer, finalizeSession, onError, onStopRequested]
   );
 
-  const start = useCallback((): boolean => {
-    if (recorderRef.current?.state === 'recording') {
+  const reportAppendFailure = useCallback(
+    (recorder: MediaRecorder, session: RecordingSession, appendError: unknown): void => {
+      session.appendError ??= appendError;
+
+      if (!session.failureReported) {
+        session.failureReported = true;
+        onError(`Recording failed: ${describeError(appendError)}`);
+      }
+
+      if (session.stopping) {
+        return;
+      }
+
+      session.stopping = true;
+      session.completion = 'incomplete';
+      clearTimer();
+      setState((current) => ({
+        ...current,
+        isRecording: false,
+        finalizationState: 'pending'
+      }));
+      onStopRequested('track-ended');
+
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch (stopError) {
+          recorderRef.current = null;
+          finalizeSession(session);
+          onError(`Recording failed: ${describeError(stopError)}`);
+        }
+      }
+    },
+    [clearTimer, finalizeSession, onError, onStopRequested]
+  );
+
+  const start = useCallback(async (): Promise<boolean> => {
+    if (startingRef.current || recorderRef.current || sessionRef.current) {
       return false;
     }
 
     const videoTrack = videoStream?.getVideoTracks()[0];
     const audioTrack = audioStream?.getAudioTracks()[0];
 
-    if (!videoTrack || !audioTrack || videoTrack.readyState !== 'live' || audioTrack.readyState !== 'live') {
-      onError('The selected camera and microphone are not ready for recording.');
+    if (
+      !videoTrack ||
+      !audioTrack ||
+      videoTrack.readyState !== 'live' ||
+      audioTrack.readyState !== 'live'
+    ) {
+      onError('Recording failed: the selected camera and microphone are not ready.');
       return false;
     }
 
     const mimeType = selectSupportedMimeType((candidate) => MediaRecorder.isTypeSupported(candidate));
 
     if (!mimeType) {
-      onError('This Electron build does not support a WebM video and audio recording format.');
+      onError('Recording failed: this Electron build does not support WebM recording.');
       return false;
     }
 
-    const recordingStream = new MediaStream([videoTrack, audioTrack]);
-    const session: RecordingSession = {
-      chunks: [],
-      mimeType,
-      startedAtMs: Date.now(),
-      stopping: false
-    };
+    startingRef.current = true;
+    const startedAtMs = Date.now();
+    let session: RecordingSession | null = null;
+    let startedSessionId: string | null = null;
 
     try {
+      const started = await window.booth.startRecordingFile({
+        mimeType,
+        startedAt: new Date(startedAtMs).toISOString()
+      });
+      startedSessionId = started.sessionId;
+      const recordingStream = new MediaStream([videoTrack, audioTrack]);
       const recorder = new MediaRecorder(recordingStream, {
         mimeType,
         videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
         audioBitsPerSecond: AUDIO_BITS_PER_SECOND
       });
 
+      session = {
+        sessionId: started.sessionId,
+        mimeType,
+        startedAtMs,
+        nextSequence: 0,
+        appendChain: Promise.resolve(),
+        appendError: null,
+        stopping: false,
+        finalizationStarted: false,
+        failureReported: false,
+        completion: 'complete'
+      };
+      sessionRef.current = session;
+      recorderRef.current = recorder;
+
       recorder.ondataavailable = (event: BlobEvent): void => {
-        if (event.data.size > 0) {
-          session.chunks.push(event.data);
+        if (event.data.size === 0 || !session) {
+          return;
         }
+
+        const sequence = session.nextSequence;
+        session.nextSequence += 1;
+        const activeSession = session;
+        session.appendChain = session.appendChain
+          .then(async () => {
+            if (activeSession.appendError) {
+              return;
+            }
+
+            const data = await event.data.arrayBuffer();
+            await window.booth.appendRecordingChunk(activeSession.sessionId, sequence, data);
+          })
+          .catch((appendError: unknown) => {
+            reportAppendFailure(recorder, activeSession, appendError);
+          });
       };
 
       recorder.onerror = (event: Event): void => {
-        session.stopping = true;
-        clearTimer();
-        setState((current) => ({ ...current, isRecording: false }));
-        onError(`The media recorder failed: ${event.type}`);
+        const recorderError = new Error(`MediaRecorder ${event.type}`);
+
+        if (!session || session.failureReported) {
+          return;
+        }
+
+        session.failureReported = true;
+        onError(`Recording failed: ${recorderError.message}`);
+
+        if (!session.stopping) {
+          session.stopping = true;
+          session.completion = 'incomplete';
+          clearTimer();
+          setState((current) => ({
+            ...current,
+            isRecording: false,
+            finalizationState: 'pending'
+          }));
+          onStopRequested('track-ended');
+        }
 
         if (recorder.state !== 'inactive') {
           try {
             recorder.stop();
           } catch (stopError) {
             recorderRef.current = null;
-            sessionRef.current = null;
-            handOffRecording(session, recorder.mimeType || session.mimeType);
-            onError(`The failed recorder could not be stopped: ${describeError(stopError)}`);
+            finalizeSession(session);
+            onError(`Recording failed: ${describeError(stopError)}`);
           }
         }
       };
 
       recorder.onstop = (): void => {
+        if (!session) {
+          return;
+        }
+
         if (!session.stopping) {
           session.stopping = true;
+          session.completion = 'incomplete';
           clearTimer();
-          setState((current) => ({ ...current, isRecording: false }));
+          setState((current) => ({
+            ...current,
+            isRecording: false,
+            finalizationState: 'pending'
+          }));
           onStopRequested('track-ended');
         }
 
-        if (recorderRef.current === recorder) {
-          recorderRef.current = null;
-          sessionRef.current = null;
-        }
-
-        handOffRecording(session, recorder.mimeType || session.mimeType);
+        recorderRef.current = null;
+        finalizeSession(session);
       };
 
       recorder.start(RECORDER_TIMESLICE_MS);
-      recorderRef.current = recorder;
-      sessionRef.current = session;
-      setState({ isRecording: true, remainingSeconds: maximumDurationSeconds });
+      setState({
+        isRecording: true,
+        remainingSeconds: maximumDurationSeconds,
+        finalizationState: 'idle'
+      });
 
-      const startedAt = session.startedAtMs;
       timerRef.current = window.setInterval(() => {
-        const elapsedMs = Date.now() - startedAt;
+        const elapsedMs = Date.now() - startedAtMs;
         const remainingMs = maximumDurationSeconds * 1_000 - elapsedMs;
         const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1_000));
         setState((current) => ({ ...current, remainingSeconds }));
@@ -223,16 +354,28 @@ export function useRecorder({
 
       return true;
     } catch (startError) {
-      onError(`The media recorder could not start: ${describeError(startError)}`);
+      if (session || startedSessionId) {
+        sessionRef.current = null;
+        try {
+          await window.booth.abandonRecordingFile(session?.sessionId ?? startedSessionId ?? '');
+        } catch (abandonError) {
+          console.error(`Could not abandon failed start: ${describeError(abandonError)}`);
+        }
+      }
+
+      onError(`Recording failed: could not start: ${describeError(startError)}`);
       return false;
+    } finally {
+      startingRef.current = false;
     }
   }, [
     audioStream,
     clearTimer,
-    handOffRecording,
+    finalizeSession,
     maximumDurationSeconds,
     onError,
     onStopRequested,
+    reportAppendFailure,
     stop,
     videoStream
   ]);
@@ -244,13 +387,13 @@ export function useRecorder({
 
       if (recorder && recorder.state !== 'inactive') {
         try {
-          recorder.stop();
+          stop('track-ended');
         } catch {
-          // The renderer is closing; there is no guest-facing recovery path at this point.
+          // The renderer is closing; the main process keeps the partial for recovery.
         }
       }
     };
-  }, [clearTimer]);
+  }, [clearTimer, stop]);
 
   return { ...state, start, stop };
 }

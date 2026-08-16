@@ -23,6 +23,7 @@ interface SetupScreenProps {
   videoDetails: VideoTrackDetails | null;
   isLoadingDevices: boolean;
   isLoadingStreams: boolean;
+  canStart: boolean;
   isRecoveringCamera: boolean;
   technicalError: string | null;
   onVideoDeviceChange: (deviceId: string) => void;
@@ -49,6 +50,7 @@ export function SetupScreen({
   videoDetails,
   isLoadingDevices,
   isLoadingStreams,
+  canStart,
   isRecoveringCamera,
   technicalError,
   onVideoDeviceChange,
@@ -61,6 +63,12 @@ export function SetupScreen({
   onVideoStalled,
   onStartBooth
 }: SetupScreenProps): ReactElement {
+  const selectedCameraUnavailable =
+    settings.videoDeviceId.length > 0 &&
+    !videoDevices.some((device) => device.deviceId === settings.videoDeviceId);
+  const selectedMicrophoneUnavailable =
+    settings.audioDeviceId.length > 0 &&
+    !audioDevices.some((device) => device.deviceId === settings.audioDeviceId);
   const resolution = videoDetails?.width && videoDetails.height
     ? `${videoDetails.width} × ${videoDetails.height}`
     : 'No camera';
@@ -78,7 +86,6 @@ export function SetupScreen({
             <p>Organiser</p>
             <h1>Booth setup</h1>
           </div>
-          <span>Ctrl + Shift + Alt + Q exits kiosk mode</span>
         </header>
 
         <section className="setup-preview-column" aria-labelledby="preview-heading">
@@ -127,7 +134,14 @@ export function SetupScreen({
               value={settings.videoDeviceId}
               onChange={(event) => onVideoDeviceChange(event.target.value)}
             >
-              {videoDevices.length === 0 ? <option value="">No webcams found</option> : null}
+              <option value="" disabled>
+                Select a camera
+              </option>
+              {selectedCameraUnavailable ? (
+                <option value={settings.videoDeviceId} disabled>
+                  Selected camera unavailable
+                </option>
+              ) : null}
               {videoDevices.map((device, index) => (
                 <option key={device.deviceId} value={device.deviceId}>
                   {deviceLabel(device, index, 'Camera')}
@@ -144,7 +158,14 @@ export function SetupScreen({
               value={settings.audioDeviceId}
               onChange={(event) => onAudioDeviceChange(event.target.value)}
             >
-              {audioDevices.length === 0 ? <option value="">No microphones found</option> : null}
+              <option value="" disabled>
+                Select a microphone
+              </option>
+              {selectedMicrophoneUnavailable ? (
+                <option value={settings.audioDeviceId} disabled>
+                  Selected microphone unavailable
+                </option>
+              ) : null}
               {audioDevices.map((device, index) => (
                 <option key={device.deviceId} value={device.deviceId}>
                   {deviceLabel(device, index, 'Microphone')}
@@ -200,44 +221,46 @@ export function SetupScreen({
                 onSettingChange('microphoneGainDb', Number(event.target.value))
               }
             />
-            <p>
-              Speak at guest distance and aim for “Voice level is good” without clipping.
-            </p>
+            <p>Aim for green while speaking at guest distance.</p>
           </div>
 
-          <div className="setup-field-group">
-            <span className="setup-field-label">Output folder</span>
-            <p className="setup-output-path">{settings.outputDirectory}</p>
-            <BoothButton
-              variant="secondary"
-              size="compact"
-              onClick={onChooseOutputDirectory}
-            >
-              Choose folder
-            </BoothButton>
-          </div>
+          <div className="setup-session-details">
+            <div className="setup-field-group">
+              <span className="setup-field-label">Output folder</span>
+              <p className="setup-output-path" title={settings.outputDirectory}>
+                {settings.outputDirectory}
+              </p>
+              <BoothButton
+                variant="secondary"
+                size="compact"
+                onClick={onChooseOutputDirectory}
+              >
+                Choose folder
+              </BoothButton>
+            </div>
 
-          <div className="setup-field-group">
-            <label htmlFor="maximum-duration">
-              Maximum duration
-              <span>seconds</span>
-            </label>
-            <input
-              id="maximum-duration"
-              type="number"
-              min={MINIMUM_DURATION_SECONDS}
-              max={MAXIMUM_DURATION_SECONDS}
-              step={1}
-              className="booth-field"
-              value={settings.maximumDurationSeconds}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                onSettingChange(
-                  'maximumDurationSeconds',
-                  Number.isFinite(value) ? value : MINIMUM_DURATION_SECONDS
-                );
-              }}
-            />
+            <div className="setup-field-group">
+              <label htmlFor="maximum-duration">
+                Maximum duration
+                <span>seconds</span>
+              </label>
+              <input
+                id="maximum-duration"
+                type="number"
+                min={MINIMUM_DURATION_SECONDS}
+                max={MAXIMUM_DURATION_SECONDS}
+                step={1}
+                className="booth-field"
+                value={settings.maximumDurationSeconds}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  onSettingChange(
+                    'maximumDurationSeconds',
+                    Number.isFinite(value) ? value : MINIMUM_DURATION_SECONDS
+                  );
+                }}
+              />
+            </div>
           </div>
 
           {technicalError ? (
@@ -257,7 +280,7 @@ export function SetupScreen({
             </BoothButton>
             <BoothButton
               onClick={onStartBooth}
-              disabled={isLoadingDevices || isLoadingStreams || !videoStream}
+              disabled={isLoadingDevices || isLoadingStreams || !canStart}
             >
               {isLoadingStreams ? 'Opening devices...' : 'Start booth'}
             </BoothButton>
