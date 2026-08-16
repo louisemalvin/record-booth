@@ -20,20 +20,6 @@ describe('app reducer', () => {
     ]).toEqual(['idle', 'ready', 'recording', 'wrapping', 'end', 'idle']);
   });
 
-  it('returns to setup when the application is relaunched', () => {
-    const recording = appReducer(
-      appReducer(
-        appReducer(initialAppViewState, { type: 'START_BOOTH' }),
-        { type: 'BEGIN_SESSION' }
-      ),
-      { type: 'START_RECORDING' }
-    );
-
-    expect(appReducer(recording, { type: 'RETURN_TO_SETUP' })).toEqual(
-      initialAppViewState
-    );
-  });
-
   it('retains mapped error presentation details', () => {
     expect(
       appReducer(initialAppViewState, {

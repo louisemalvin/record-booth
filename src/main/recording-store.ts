@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  getRecordingExtension,
-  isSupportedRecordingMimeType
-} from '../shared/recording';
+import { isSupportedRecordingMimeType } from '../shared/recording';
 import type {
   FinalizeRecordingFileRequest,
   FinalizeRecordingFileResult,
@@ -21,7 +18,6 @@ interface ActiveRecordingSession {
   directory: string;
   partialPath: string;
   filenameStem: string;
-  mimeType: string;
   nextSequence: number;
   bytesWritten: number;
   fileHandle: RecordingFileHandle;
@@ -80,14 +76,16 @@ function toBuffer(data: unknown): Buffer | null {
 }
 
 async function syncDirectory(directory: string): Promise<void> {
-  const directoryHandle = await open(directory, 'r');
-
   try {
-    await directoryHandle.sync();
+    const directoryHandle = await open(directory, 'r');
+
+    try {
+      await directoryHandle.sync();
+    } finally {
+      await directoryHandle.close();
+    }
   } catch (error) {
     console.warn(`Could not sync recording directory metadata for ${directory}.`, error);
-  } finally {
-    await directoryHandle.close();
   }
 }
 
@@ -163,7 +161,6 @@ export class RecordingStore {
         directory,
         partialPath,
         filenameStem,
-        mimeType: request.mimeType,
         nextSequence: 0,
         bytesWritten: 0,
         fileHandle,
@@ -244,7 +241,7 @@ export class RecordingStore {
     const suffix = request.completion === 'incomplete' ? '-incomplete' : '';
     let finalPath = path.join(
       session.directory,
-      `${session.filenameStem}${suffix}.${getRecordingExtension(session.mimeType)}`
+      `${session.filenameStem}${suffix}.webm`
     );
 
     try {
@@ -257,7 +254,7 @@ export class RecordingStore {
       while (await pathExists(finalPath)) {
         finalPath = path.join(
           session.directory,
-          `${session.filenameStem}-${randomUUID()}${suffix}.${getRecordingExtension(session.mimeType)}`
+          `${session.filenameStem}-${randomUUID()}${suffix}.webm`
         );
       }
 

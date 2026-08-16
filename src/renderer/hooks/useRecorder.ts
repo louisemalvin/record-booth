@@ -358,6 +358,9 @@ export function useRecorder({
 
       return true;
     } catch (startError) {
+      recorderRef.current = null;
+      clearTimer();
+
       if (session || startedSessionId) {
         sessionRef.current = null;
         try {

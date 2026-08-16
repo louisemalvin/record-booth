@@ -231,6 +231,7 @@ export function App(): ReactElement {
 
     let mounted = true;
     setIsOutputValid(false);
+    setRecoveryError(null);
 
     void window.booth
       .validateOutputDirectory(outputDirectory)
@@ -403,8 +404,8 @@ export function App(): ReactElement {
 
     setOrganiserError(null);
     await mediaDevices.refresh();
+    restartMediaStream('video');
     restartMediaStream('audio');
-    setEndedTrack('video');
   }, [mediaDevices, restartMediaStream]);
 
   const handleStopRequested = useCallback((reason: StopReason): void => {

@@ -14,10 +14,6 @@ export function isSupportedRecordingMimeType(mimeType: string): boolean {
   return PREFERRED_MIME_TYPES.some((candidate) => candidate === normalized);
 }
 
-export function getRecordingExtension(mimeType: string): string {
-  return mimeType.toLowerCase().startsWith('video/webm') ? 'webm' : 'webm';
-}
-
 export function selectSupportedMimeType(
   isTypeSupported: (mimeType: string) => boolean
 ): string | null {

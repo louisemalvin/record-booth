@@ -15,7 +15,6 @@ export type AppAction =
   | { type: 'WRAP_COMPLETE' }
   | { type: 'END_COMPLETE' }
   | { type: 'RETURN_TO_IDLE' }
-  | { type: 'RETURN_TO_SETUP' }
   | {
       type: 'FAIL';
       message: string;
@@ -91,8 +90,6 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
         errorHeading: null,
         errorInstruction: null
       };
-    case 'RETURN_TO_SETUP':
-      return initialAppViewState;
     case 'FAIL':
       return {
         state: 'error',
