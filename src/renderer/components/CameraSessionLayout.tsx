@@ -3,12 +3,15 @@ import type { DeviceRecoveryState } from '../state/app-reducer';
 import { deviceRecoveryPresentation } from '../state/app-reducer';
 import { CameraPreview } from './CameraPreview';
 import { GuestMachineShell } from './GuestMachineShell';
+import { RecordingStartCountdown } from './RecordingStartCountdown';
 
 interface CameraSessionLayoutProps {
   videoStream: MediaStream | null;
   controls: ReactNode;
   recovery?: DeviceRecoveryState | null;
   isWrapping?: boolean;
+  isStartingRecording?: boolean;
+  onRecordingCountdownComplete?: () => void | Promise<void>;
   onVideoChecking?: () => void;
   onVideoHealthy?: () => void;
   onVideoStalled?: () => void;
@@ -19,6 +22,8 @@ export function CameraSessionLayout({
   controls,
   recovery = null,
   isWrapping = false,
+  isStartingRecording = false,
+  onRecordingCountdownComplete,
   onVideoChecking,
   onVideoHealthy,
   onVideoStalled
@@ -62,6 +67,9 @@ export function CameraSessionLayout({
             <div className="recording-wrap" role="status" aria-live="assertive">
               <strong>That’s a wrap!</strong>
             </div>
+          ) : null}
+          {isStartingRecording && onRecordingCountdownComplete ? (
+            <RecordingStartCountdown onComplete={onRecordingCountdownComplete} />
           ) : null}
         </div>
       </div>

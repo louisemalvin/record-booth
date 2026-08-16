@@ -76,6 +76,7 @@ export function App(): ReactElement {
   const [isOutputValid, setIsOutputValid] = useState(false);
   const [outputError, setOutputError] = useState<string | null>(null);
   const [isVideoHealthy, setIsVideoHealthy] = useState(false);
+  const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [recoveryHoldResetKey, setRecoveryHoldResetKey] = useState(0);
   const guestTransitionSwitchTimer = useRef<number | null>(null);
   const guestTransitionFinishTimer = useRef<number | null>(null);
@@ -454,6 +455,14 @@ export function App(): ReactElement {
   }, [appView.state, streams.error]);
 
   useEffect(() => {
+    if (appView.state === 'ready' && !deviceRecovery && !streams.error && !audioEngine.error) {
+      return;
+    }
+
+    setIsStartingRecording(false);
+  }, [appView.state, audioEngine.error, deviceRecovery, streams.error]);
+
+  useEffect(() => {
     if (!audioEngine.error || appView.state === 'setup' || appView.state === 'error') {
       return;
     }
@@ -466,21 +475,32 @@ export function App(): ReactElement {
     dispatch({ type: 'FAIL', message, reason: faultReasonFromMessage(message) });
   }, [appView.state, audioEngine.error, stopRecording]);
 
-  const handleStartRecording = useCallback(async (): Promise<void> => {
+  const handleRecordingCountdownComplete = useCallback(async (): Promise<void> => {
+    if (!isStartingRecording || appView.state !== 'ready') {
+      return;
+    }
+
+    const started = await startRecording();
+    setIsStartingRecording(false);
+
+    if (started) {
+      dispatch({ type: 'START_RECORDING' });
+    }
+  }, [appView.state, isStartingRecording, startRecording]);
+
+  const handleStartRecording = useCallback((): void => {
+    if (isStartingRecording) {
+      return;
+    }
+
     if (!audioEngine.isReady) {
       const message = 'Recording failed: the microphone processor is not ready.';
       dispatch({ type: 'FAIL', message, reason: faultReasonFromMessage(message) });
       return;
     }
 
-    const started = await startRecording();
-
-    if (started) {
-      runCrtTransition(() => {
-        dispatch({ type: 'START_RECORDING' });
-      });
-    }
-  }, [audioEngine.isReady, runCrtTransition, startRecording]);
+    setIsStartingRecording(true);
+  }, [audioEngine.isReady, isStartingRecording]);
 
   const handleVideoChecking = useCallback((): void => {
     setIsVideoHealthy(false);
@@ -657,6 +677,8 @@ export function App(): ReactElement {
       <CameraSessionLayout
         videoStream={streams.videoStream}
         isWrapping={isWrapping}
+        isStartingRecording={isStartingRecording && !isRecording && !isWrapping}
+        onRecordingCountdownComplete={handleRecordingCountdownComplete}
         onVideoChecking={handleVideoChecking}
         onVideoHealthy={handleVideoHealthy}
         onVideoStalled={handleVideoStalled}
@@ -667,7 +689,13 @@ export function App(): ReactElement {
             timeSeconds={
               isRecording || isWrapping ? remainingSeconds : settings.maximumDurationSeconds
             }
-            actionLabel={isRecording || isWrapping ? 'Finish recording' : 'Start recording'}
+            actionLabel={
+              isRecording || isWrapping
+                ? 'Finish recording'
+                : isStartingRecording
+                  ? 'Preparing recording'
+                  : 'Start recording'
+            }
             onAction={
               isRecording || isWrapping
                 ? () => stopRecording('manual')
@@ -677,6 +705,7 @@ export function App(): ReactElement {
             }
             canActivate={
               !isWrapping &&
+              !isStartingRecording &&
               (isRecording ||
                 (isVideoHealthy &&
                   hasLiveTrack(streams.videoStream, 'video') &&

@@ -2099,6 +2099,10 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   text-shadow: 0 0 30px rgb(223 230 216 / 0.12);
 }
 
+.recording-start-countdown strong {
+  animation: recording-countdown-step 620ms var(--ease-standard) both;
+}
+
 .camera-session-screen--wrapping .guest-control-rail {
   pointer-events: none;
 }
@@ -2686,6 +2690,26 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   }
 
   to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes recording-countdown-step {
+  from {
+    filter: blur(2px);
+    opacity: 0;
+    transform: scale(0.86);
+  }
+
+  38% {
+    filter: blur(0);
+    opacity: 1;
+    transform: scale(1.04);
+  }
+
+  to {
+    filter: blur(0);
     opacity: 1;
     transform: scale(1);
   }
