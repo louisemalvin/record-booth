@@ -340,26 +340,6 @@ select:focus-visible {
     );
 }
 
-html[data-guest-transition] .guest-machine-card {
-  pointer-events: none;
-}
-
-html[data-guest-transition="closing"] .guest-machine-card::before {
-  animation: guest-shutter-close-top 300ms var(--ease-standard) both;
-}
-
-html[data-guest-transition="closing"] .guest-machine-card::after {
-  animation: guest-shutter-close-bottom 300ms var(--ease-standard) both;
-}
-
-html[data-guest-transition="opening"] .guest-machine-card::before {
-  animation: guest-shutter-open-top 300ms var(--ease-standard) both;
-}
-
-html[data-guest-transition="opening"] .guest-machine-card::after {
-  animation: guest-shutter-open-bottom 300ms var(--ease-standard) both;
-}
-
 .guest-machine-card > .booth-grain {
   z-index: 1;
   border-radius: inherit;
@@ -1183,46 +1163,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
 
   to {
     opacity: 1;
-  }
-}
-
-@keyframes guest-shutter-close-top {
-  from {
-    transform: translateY(-101%);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes guest-shutter-close-bottom {
-  from {
-    transform: translateY(101%);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes guest-shutter-open-top {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(-101%);
-  }
-}
-
-@keyframes guest-shutter-open-bottom {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(101%);
   }
 }
 
