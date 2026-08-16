@@ -35,7 +35,7 @@ npm run make
 ## Setup
 
 1. Start the app and grant temporary camera and microphone access if requested.
-2. Select the webcam and microphone independently.
+2. Select the exact named webcam and microphone independently. Empty or unavailable selections never fall back to a system default.
 3. Speak at guest distance while watching the processed microphone meter.
 4. Adjust microphone gain until normal speech reads `Voice level is good` without clipping.
 5. Confirm the mirrored 16:9 camera preview and active resolution.
@@ -50,30 +50,24 @@ Selected device IDs, audio processing options, microphone gain, output directory
 The guest flow is:
 
 ```text
-Setup -> Start -> Ready -> Recording -> Saving -> Thank you -> Start
+Setup -> Idle -> Ready -> Recording -> Wrapping -> Thank you -> Idle
 ```
 
 The warm start screen introduces the video booth and uses an `L&A` token as the single start control. The token advances to the camera viewfinder, where the guest checks framing and speaking level. Recording begins with the red recording control. The flow has no guest-facing back action.
 
-During recording, the guest sees the remaining time, microphone feedback, and a Finish control. A short Saving state holds the flow until the final file is durably written. The saved-message screen then confirms success and returns to Start after five seconds.
+During recording, the guest sees the remaining time, microphone feedback, and a Finish control. Wrapping and Thank You begin immediately while the final file syncs and renames in the background. The 15-second ending countdown returns to Idle only after finalization succeeds.
 
 The preview is mirrored only with CSS, while saved WebM video is unmirrored. Recordings combine the selected camera track with the processed microphone track. The audio engine applies an 80 Hz high-pass filter, configurable input gain, compression, and dBFS metering without monitoring sound through the speakers. Camera and microphone source streams remain independent.
 
-The mounted camera preview watches decoded frame delivery. A stalled or ended camera gets a bounded reopen attempt, while repeated failures move the booth to an organiser recovery path. Capture defaults to 1280 x 720 at up to 30 fps and prefers VP8 to reduce sustained kiosk encoding load.
+The mounted camera preview watches decoded frame delivery. A stalled camera gets one reopen attempt using the same exact device and configured capture profile. A disconnected camera or microphone shows a concise reconnect message and returns to Idle after both exact devices are healthy for two continuous seconds. No device fallback is used.
 
-The organiser shortcut is:
-
-```text
-Ctrl + Shift + Alt + Q
-```
-
-The shortcut exits kiosk mode and returns to Setup. If a recording is active, it is finalised and handed to the main-process save queue before the renderer remains in Setup.
+There is no organiser keyboard shortcut or in-app exit route. Closing and reopening the application is the organiser recovery path, and every launch starts in Setup.
 
 ## Storage
 
-Recordings are saved as uniquely named WebM files in the selected output directory. The Electron main process owns directory validation, settings persistence, filename generation, and a sequential in-memory save queue. Each recording is written to a temporary file, synced, and atomically renamed before the success screen appears.
+Recordings are saved as uniquely named WebM files in the selected output directory. Before recording starts, the Electron main process opens a hidden `.webm.part` file. Each one-second chunk is appended immediately in sequence; the renderer never builds a whole-recording Blob and the main process never queues complete recordings in memory. Normal files are synced and atomically renamed to `.webm`; interrupted files use `-incomplete.webm`.
 
-Save failures are logged by the main process, retained in memory while the process remains open, and routed to an organiser-visible error instead of a false success screen. After the organiser fixes or changes the output folder, `Start Booth` retries retained recordings before admitting another guest. Full crash recovery across application restarts remains outside this prototype.
+On launch, app-owned non-empty partials are preserved as visible `-incomplete.webm` files and zero-byte partials are removed. Storage and recorder failures show a concise out-of-service reason and require restarting the booth after the cause is fixed. Device failures are the only automatic recovery path.
 
 The full hardware soak, microphone calibration, storage fault, and event-day procedure is in [docs/event-day-reliability.md](docs/event-day-reliability.md).
 
@@ -81,5 +75,4 @@ The full hardware soak, microphone calibration, storage fault, and event-day pro
 
 - Hardware-specific camera, USB, acoustic, thermal, and long-session behavior must still pass the documented soak on the intended event laptop.
 - Recordings remain WebM. There is no MP4 conversion, playback, retake, delete, gallery, upload, or backup flow.
-- Save failures are retained in the running process where possible, but there is no crash recovery after the application exits.
-- The organiser shortcut is handled by the Electron window and is not a system-wide global shortcut.
+- Non-empty interrupted WebM files may be flagged by the recording verifier because preservation takes priority over pretending the file is complete.
