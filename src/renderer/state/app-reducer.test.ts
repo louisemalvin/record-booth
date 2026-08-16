@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { appReducer, initialAppViewState } from './app-reducer';
 
 describe('app reducer', () => {
-  it('models the normal guest flow without a blocking saving state', () => {
+  it('models the normal guest flow without a blocking finalization state', () => {
     const idle = appReducer(initialAppViewState, { type: 'START_BOOTH' });
     const ready = appReducer(idle, { type: 'BEGIN_SESSION' });
     const recording = appReducer(ready, { type: 'START_RECORDING' });

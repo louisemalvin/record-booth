@@ -12,7 +12,7 @@ describe('EndScreen', () => {
     expect(markup).toContain('Resetting in');
   });
 
-  it('reveals the reset countdown only after saving completes', () => {
+  it('shows the reset countdown while finalization runs in the background', () => {
     const markup = renderToStaticMarkup(
       <EndScreen remainingSeconds={15} onReset={vi.fn()} />
     );
