@@ -189,6 +189,9 @@ export function useRecorder({
           finalizeSession(session);
           onError(`Recording failed: ${describeError(stopError)}`);
         }
+      } else {
+        recorderRef.current = null;
+        finalizeSession(session);
       }
     },
     [clearTimer, finalizeSession, onError, onStopRequested]
@@ -314,6 +317,9 @@ export function useRecorder({
             finalizeSession(session);
             onError(`Recording failed: ${describeError(stopError)}`);
           }
+        } else {
+          recorderRef.current = null;
+          finalizeSession(session);
         }
       };
 
