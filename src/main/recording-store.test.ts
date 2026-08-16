@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RecordingStore } from './recording-store';
 
 const temporaryDirectories: string[] = [];
@@ -161,6 +161,56 @@ describe('RecordingStore', () => {
     const partial = (await partialNames(directory))[0];
     expect(partial).toBeDefined();
     expect(await stat(path.join(directory, partial ?? 'missing'))).toMatchObject({ size: 2 });
+  });
+
+  it('does not create an explicitly selected output directory', async () => {
+    const parent = await createTemporaryDirectory();
+    const missingDirectory = path.join(parent, 'removed-drive');
+    const store = new RecordingStore();
+
+    await expect(store.startRecordingFile({ mimeType, startedAt }, missingDirectory)).rejects.toThrow(
+      /ENOENT|no such file/i
+    );
+    await expect(store.recoverIncompleteRecordings(missingDirectory)).rejects.toThrow(
+      'Output folder unavailable'
+    );
+    await expect(stat(missingDirectory)).rejects.toThrow();
+  });
+
+  it('preserves bytes written before an append failure based on actual file size', async () => {
+    const directory = await createTemporaryDirectory();
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+    const probePath = path.join(directory, 'file-handle-probe');
+    const probeHandle = await open(probePath, 'w');
+    const fileHandlePrototype = Object.getPrototypeOf(probeHandle) as {
+      writeFile: (data: Uint8Array) => Promise<void>;
+    };
+    await probeHandle.close();
+    await unlink(probePath);
+
+    const originalWriteFile = fileHandlePrototype.writeFile;
+    const writeFileSpy = vi
+      .spyOn(fileHandlePrototype, 'writeFile')
+      .mockImplementation(async function (this: unknown, data: Uint8Array): Promise<void> {
+        await originalWriteFile.call(this as never, data);
+        const error = new Error('No space left on device') as NodeJS.ErrnoException;
+        error.code = 'ENOSPC';
+        throw error;
+      });
+
+    try {
+      await expect(store.appendRecordingChunk(sessionId, 0, chunk(7, 8, 9))).rejects.toThrow(
+        'No space left on device'
+      );
+      await store.abandonRecordingFile(sessionId);
+    } finally {
+      writeFileSpy.mockRestore();
+    }
+
+    const partial = (await partialNames(directory))[0];
+    expect(partial).toBeDefined();
+    expect(await stat(path.join(directory, partial ?? 'missing'))).toMatchObject({ size: 3 });
   });
 
   it('recovers non-empty app partials, deletes only empty app partials, and ignores unrelated parts', async () => {

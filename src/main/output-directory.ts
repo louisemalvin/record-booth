@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, mkdir, unlink, writeFile } from 'node:fs/promises';
+import { access, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { DirectoryValidationResult } from '../shared/types';
@@ -15,7 +15,14 @@ export async function validateOutputDirectory(
   const testFile = path.join(resolvedDirectory, `.booth-write-test-${randomUUID()}`);
 
   try {
-    await mkdir(resolvedDirectory, { recursive: true });
+    const directoryStats = await stat(resolvedDirectory);
+
+    if (!directoryStats.isDirectory()) {
+      const error = new Error('The selected output path is not a directory.') as NodeJS.ErrnoException;
+      error.code = 'ENOTDIR';
+      throw error;
+    }
+
     await access(resolvedDirectory, constants.W_OK);
     await writeFile(testFile, 'Wedding Message Booth write test', { flag: 'wx' });
     await unlink(testFile);
@@ -27,10 +34,11 @@ export async function validateOutputDirectory(
       // The test file may not have been created.
     }
 
+    console.error(`Output directory validation failed for ${resolvedDirectory}.`, error);
     const message = error instanceof Error ? error.message : String(error);
     return {
       valid: false,
-      error: `The output directory is not writable: ${message}`
+      error: `Output folder unavailable: ${message}`
     };
   }
 }

@@ -32,7 +32,16 @@ export class SettingsStore {
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined;
 
-      if (code !== 'ENOENT') {
+      if (code === 'ENOENT') {
+        try {
+          await mkdir(defaultOutputDirectory, { recursive: true });
+        } catch (createError) {
+          console.error(
+            `Could not create the fresh-install default output directory ${defaultOutputDirectory}.`,
+            createError
+          );
+        }
+      } else {
         console.warn('Could not load settings. Using defaults.', error);
       }
 

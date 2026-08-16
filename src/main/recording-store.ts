@@ -1,5 +1,6 @@
+import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { access, open, readdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { isSupportedRecordingMimeType } from '../shared/recording';
 import type {
@@ -19,7 +20,6 @@ interface ActiveRecordingSession {
   partialPath: string;
   filenameStem: string;
   nextSequence: number;
-  bytesWritten: number;
   fileHandle: RecordingFileHandle;
   writeChain: Promise<void>;
   writeError: unknown | null;
@@ -30,6 +30,18 @@ const PARTIAL_FILE_PATTERN =
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return error && typeof error === 'object' && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : undefined;
+}
+
+function makeFilesystemError(message: string, code: string): NodeJS.ErrnoException {
+  const error = new Error(message) as NodeJS.ErrnoException;
+  error.code = code;
+  return error;
 }
 
 function safeTimestamp(startedAt: string): string {
@@ -73,6 +85,16 @@ function toBuffer(data: unknown): Buffer | null {
   }
 
   return null;
+}
+
+async function ensureExistingWritableDirectory(directory: string): Promise<void> {
+  const directoryStats = await stat(directory);
+
+  if (!directoryStats.isDirectory()) {
+    throw makeFilesystemError('The selected output path is not a directory.', 'ENOTDIR');
+  }
+
+  await access(directory, constants.W_OK);
 }
 
 async function syncDirectory(directory: string): Promise<void> {
@@ -125,17 +147,11 @@ export class RecordingStore {
       throw new Error('Another recording session is already open.');
     }
 
-    if (
-      typeof outputDirectory !== 'string' ||
-      outputDirectory.trim().length === 0
-    ) {
+    if (typeof outputDirectory !== 'string' || outputDirectory.trim().length === 0) {
       throw new Error('The output directory is not configured.');
     }
 
-    if (
-      typeof request.startedAt !== 'string' ||
-      request.startedAt.trim().length === 0
-    ) {
+    if (typeof request.startedAt !== 'string' || request.startedAt.trim().length === 0) {
       throw new Error('The recording start time is invalid.');
     }
 
@@ -146,10 +162,10 @@ export class RecordingStore {
     validateMimeType(request.mimeType);
 
     this.openingSession = true;
+    const directory = path.resolve(outputDirectory);
 
     try {
-      const directory = path.resolve(outputDirectory);
-      await mkdir(directory, { recursive: true });
+      await ensureExistingWritableDirectory(directory);
 
       const sessionId = randomUUID();
       const filenameStem = `message-${safeTimestamp(request.startedAt)}-${sessionId}`;
@@ -162,7 +178,6 @@ export class RecordingStore {
         partialPath,
         filenameStem,
         nextSequence: 0,
-        bytesWritten: 0,
         fileHandle,
         writeChain: Promise.resolve(),
         writeError: null
@@ -170,6 +185,9 @@ export class RecordingStore {
 
       console.info(`Recording file opened: ${partialPath}`);
       return { sessionId };
+    } catch (error) {
+      console.error(`Could not open recording file in ${directory}.`, error);
+      throw error;
     } finally {
       this.openingSession = false;
     }
@@ -205,9 +223,18 @@ export class RecordingStore {
         );
       }
 
-      await session.fileHandle.writeFile(chunk);
+      try {
+        await session.fileHandle.writeFile(chunk);
+      } catch (error) {
+        session.writeError ??= error;
+        console.error(
+          `Could not append recording chunk ${sequence} for ${session.partialPath}.`,
+          error
+        );
+        throw error;
+      }
+
       session.nextSequence += 1;
-      session.bytesWritten += chunk.byteLength;
     });
     session.writeChain = writeOperation.catch((writeError: unknown) => {
       session.writeError ??= writeError;
@@ -234,23 +261,23 @@ export class RecordingStore {
       throw session.writeError;
     }
 
-    if (session.bytesWritten === 0) {
-      throw new Error('No recording data was received.');
-    }
-
     const suffix = request.completion === 'incomplete' ? '-incomplete' : '';
-    let finalPath = path.join(
-      session.directory,
-      `${session.filenameStem}${suffix}.webm`
-    );
+    let finalPath = path.join(session.directory, `${session.filenameStem}${suffix}.webm`);
+    let closed = false;
 
     try {
+      const fileStats = await stat(session.partialPath);
+
+      if (fileStats.size === 0) {
+        throw new Error('No recording data was received.');
+      }
+
       await session.fileHandle.sync();
       await session.fileHandle.close();
+      closed = true;
 
       // The handle is closed before rename so the final file is visible only
       // after all bytes have been flushed from the open partial.
-
       while (await pathExists(finalPath)) {
         finalPath = path.join(
           session.directory,
@@ -271,7 +298,11 @@ export class RecordingStore {
       );
       throw error;
     } finally {
-      await session.fileHandle.close().catch(() => undefined);
+      if (!closed) {
+        await session.fileHandle.close().catch((error: unknown) => {
+          console.warn(`Could not close recording ${session.partialPath} after finalization failure.`, error);
+        });
+      }
       this.activeSession = null;
     }
   }
@@ -285,29 +316,54 @@ export class RecordingStore {
       return;
     }
 
-    await session.writeChain.catch((error: unknown) => {
-      console.warn(`The last recording append failed before abandon: ${errorMessage(error)}`);
-    });
-
     try {
-      await session.fileHandle.sync();
-    } catch (error) {
-      console.warn(`Could not sync abandoned recording ${session.partialPath}.`, error);
-    }
+      await session.writeChain.catch((error: unknown) => {
+        console.error(
+          `The recording append failed before abandon for ${session.partialPath}: ${errorMessage(error)}`,
+          error
+        );
+      });
 
-    try {
-      await session.fileHandle.close();
-    } catch (error) {
-      console.warn(`Could not close abandoned recording ${session.partialPath}.`, error);
-    }
+      let syncSucceeded = false;
+      let closeSucceeded = false;
 
-    if (session.bytesWritten === 0) {
-      await unlink(session.partialPath).catch(() => undefined);
-    } else {
-      console.warn(`Preserved abandoned recording partial: ${session.partialPath}`);
-    }
+      try {
+        await session.fileHandle.sync();
+        syncSucceeded = true;
+      } catch (error) {
+        console.error(`Could not sync abandoned recording ${session.partialPath}.`, error);
+      }
 
-    this.activeSession = null;
+      try {
+        await session.fileHandle.close();
+        closeSucceeded = true;
+      } catch (error) {
+        console.error(`Could not close abandoned recording ${session.partialPath}.`, error);
+      }
+
+      if (!syncSucceeded || !closeSucceeded) {
+        console.warn(`Preserved abandoned recording partial: ${session.partialPath}`);
+        return;
+      }
+
+      try {
+        const fileStats = await stat(session.partialPath);
+
+        if (fileStats.size === 0) {
+          await unlink(session.partialPath);
+          console.info(`Deleted zero-byte abandoned recording: ${session.partialPath}`);
+        } else {
+          console.warn(`Preserved abandoned recording partial: ${session.partialPath}`);
+        }
+      } catch (error) {
+        console.error(
+          `Could not inspect abandoned recording ${session.partialPath}; preserving it.`,
+          error
+        );
+      }
+    } finally {
+      this.activeSession = null;
+    }
   }
 
   async recoverIncompleteRecordings(
@@ -318,8 +374,31 @@ export class RecordingStore {
     }
 
     const directory = path.resolve(outputDirectory);
-    await mkdir(directory, { recursive: true });
-    const entries = await readdir(directory, { withFileTypes: true });
+
+    try {
+      await ensureExistingWritableDirectory(directory);
+    } catch (error) {
+      console.error(`Could not scan recording recovery directory ${directory}.`, error);
+      const unavailable = new Error(`Output folder unavailable: ${errorMessage(error)}`, {
+        cause: error
+      }) as NodeJS.ErrnoException;
+      unavailable.code = errorCode(error);
+      throw unavailable;
+    }
+
+    let entries;
+
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      console.error(`Could not read recording recovery directory ${directory}.`, error);
+      const unavailable = new Error(`Output folder unavailable: ${errorMessage(error)}`, {
+        cause: error
+      }) as NodeJS.ErrnoException;
+      unavailable.code = errorCode(error);
+      throw unavailable;
+    }
+
     let recoveredCount = 0;
     let deletedEmptyCount = 0;
 
@@ -335,19 +414,46 @@ export class RecordingStore {
       }
 
       const partialPath = path.join(directory, entry.name);
-      const fileStats = await stat(partialPath);
+      let fileStats;
+
+      try {
+        fileStats = await stat(partialPath);
+      } catch (error) {
+        console.error(`Could not inspect recording partial ${partialPath}.`, error);
+        throw new Error(`An incomplete recording could not be recovered: ${errorMessage(error)}`, {
+          cause: error
+        });
+      }
 
       if (fileStats.size === 0) {
-        await unlink(partialPath);
-        deletedEmptyCount += 1;
+        try {
+          await unlink(partialPath);
+          deletedEmptyCount += 1;
+        } catch (error) {
+          console.error(`Could not delete zero-byte recording partial ${partialPath}.`, error);
+          throw new Error(`An incomplete recording could not be recovered: ${errorMessage(error)}`, {
+            cause: error
+          });
+        }
         continue;
       }
 
       const timestamp = match[1];
       const originalUuid = match[2];
       const destination = await uniqueIncompletePath(directory, timestamp, originalUuid);
-      await rename(partialPath, destination);
-      recoveredCount += 1;
+
+      try {
+        await rename(partialPath, destination);
+        recoveredCount += 1;
+      } catch (error) {
+        console.error(
+          `Could not preserve recording partial ${partialPath} as ${destination}.`,
+          error
+        );
+        throw new Error(`An incomplete recording could not be recovered: ${errorMessage(error)}`, {
+          cause: error
+        });
+      }
     }
 
     if (recoveredCount > 0 || deletedEmptyCount > 0) {
@@ -356,5 +462,4 @@ export class RecordingStore {
 
     return { recoveredCount, deletedEmptyCount };
   }
-
 }
