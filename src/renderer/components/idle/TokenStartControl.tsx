@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
+import laLogoUrl from '../../assets/la-logo.svg';
 
 interface TokenStartControlProps {
   onStart: () => void;
@@ -55,7 +56,13 @@ export function TokenStartControl({
           <i>•</i>
           <i>•</i>
         </span>
-        <span className="token-monogram">L&amp;A</span>
+        <img
+          className="token-logo"
+          src={laLogoUrl}
+          alt=""
+          aria-hidden="true"
+          draggable="false"
+        />
         <span className="token-rule" aria-hidden="true" />
         <span className="token-date">29 Aug 2026</span>
       </button>

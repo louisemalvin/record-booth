@@ -1,63 +1,44 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
   type ReactElement
 } from 'react';
+import { Lock, LockOpen } from 'lucide-react';
 import {
-  Heart,
-  Lock,
-  LockOpen,
-  RefreshCw,
-  Sparkles,
-  X
-} from 'lucide-react';
+  drawRecordingPrompts,
+  reshuffleRecordingPrompts
+} from '../recording-prompts';
 
 const PROMPT_ROW_STAGGER_MS = 30;
 const SHUFFLE_EXIT_DURATION_MS = 160;
 const SHUFFLE_TOTAL_DURATION_MS = 400;
 const REDUCED_MOTION_DURATION_MS = 140;
-const TRIGGER_EXIT_DURATION_MS = 110;
-const CARD_CLOSE_DURATION_MS = 140;
+const PANEL_REVEAL_DURATION_MS = 140;
 
 type ShufflePhase = 'idle' | 'outgoing' | 'incoming' | 'reduced';
 
-interface RecordingPromptsProps {
-  isRevealed?: boolean;
-  prompts: readonly string[];
-  lockedPrompts?: readonly string[];
-  onReveal?: () => void;
-  onClose?: () => void;
-  onShuffle?: () => void;
-  onTogglePromptLock?: (prompt: string) => void;
-}
-
-export function RecordingPrompts({
-  isRevealed = true,
-  prompts,
-  lockedPrompts = [],
-  onReveal,
-  onClose,
-  onShuffle,
-  onTogglePromptLock
-}: RecordingPromptsProps): ReactElement {
-  const isToggleable = Boolean(onReveal && onClose);
+export function RecordingPrompts(): ReactElement {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const [prompts, setPrompts] = useState<string[]>(() => drawRecordingPrompts());
+  const [lockedPrompts, setLockedPrompts] = useState<string[]>([]);
   const lockedPromptSet = new Set(lockedPrompts);
   const areAllPromptsLocked =
     prompts.length > 0 && prompts.every((prompt) => lockedPromptSet.has(prompt));
   const [shufflePhase, setShufflePhase] = useState<ShufflePhase>('idle');
-  const [isTriggerOpening, setIsTriggerOpening] = useState(false);
-  const [isCardClosing, setIsCardClosing] = useState(false);
+  const [isRevealAnimating, setIsRevealAnimating] = useState(false);
   const swapTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
-  const triggerExitTimerRef = useRef<number | null>(null);
-  const cardCloseTimerRef = useRef<number | null>(null);
+  const revealTimerRef = useRef<number | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const wasRevealedForTriggerRef = useRef(isRevealed);
   const isShuffling = shufflePhase !== 'idle';
   const cardClassName = [
     'prompts-card',
-    isToggleable ? '' : 'prompts-card--locked',
-    isCardClosing ? 'prompts-card--closing' : '',
+    isRevealed ? '' : 'prompts-card--concealed',
+    'prompts-card--interactive',
     isShuffling ? 'prompts-card--shuffling' : '',
     shufflePhase === 'idle' ? '' : `prompts-card--shuffle-${shufflePhase}`
   ]
@@ -72,39 +53,23 @@ export function RecordingPrompts({
       if (settleTimerRef.current !== null) {
         window.clearTimeout(settleTimerRef.current);
       }
-      if (triggerExitTimerRef.current !== null) {
-        window.clearTimeout(triggerExitTimerRef.current);
-      }
-      if (cardCloseTimerRef.current !== null) {
-        window.clearTimeout(cardCloseTimerRef.current);
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
       }
     },
     []
   );
 
   const handleReveal = (): void => {
-    if (!onReveal || isTriggerOpening) {
-      return;
-    }
-
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      onReveal();
-      return;
-    }
-
-    setIsTriggerOpening(true);
-    triggerExitTimerRef.current = window.setTimeout(() => {
-      triggerExitTimerRef.current = null;
-      setIsTriggerOpening(false);
-      onReveal();
-    }, TRIGGER_EXIT_DURATION_MS);
+    setIsRevealAnimating(true);
+    setIsRevealed(true);
+    revealTimerRef.current = window.setTimeout(() => {
+      revealTimerRef.current = null;
+      setIsRevealAnimating(false);
+    }, PANEL_REVEAL_DURATION_MS);
   };
 
-  const handleClose = (): void => {
-    if (isCardClosing) {
-      return;
-    }
-
+  const handleClose = useCallback((): void => {
     if (swapTimerRef.current !== null) {
       window.clearTimeout(swapTimerRef.current);
       swapTimerRef.current = null;
@@ -113,32 +78,29 @@ export function RecordingPrompts({
       window.clearTimeout(settleTimerRef.current);
       settleTimerRef.current = null;
     }
-    setShufflePhase('idle');
-
-    if (
-      !onClose ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      onClose?.();
-      return;
+    if (revealTimerRef.current !== null) {
+      window.clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
     }
-
-    setIsCardClosing(true);
-    cardCloseTimerRef.current = window.setTimeout(() => {
-      cardCloseTimerRef.current = null;
-      setIsCardClosing(false);
-      onClose();
-    }, CARD_CLOSE_DURATION_MS);
-  };
+    setShufflePhase('idle');
+    setIsRevealAnimating(false);
+    setIsRevealed(false);
+  }, []);
 
   const handleShuffle = (): void => {
-    if (!onShuffle || isShuffling || areAllPromptsLocked) {
+    if (isShuffling || areAllPromptsLocked) {
       return;
     }
+
+    const shufflePrompts = (): void => {
+      setPrompts((currentPrompts) =>
+        reshuffleRecordingPrompts(currentPrompts, lockedPrompts, Math.random)
+      );
+    };
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setShufflePhase('reduced');
-      onShuffle();
+      shufflePrompts();
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null;
         setShufflePhase('idle');
@@ -149,7 +111,7 @@ export function RecordingPrompts({
     setShufflePhase('outgoing');
     swapTimerRef.current = window.setTimeout(() => {
       swapTimerRef.current = null;
-      onShuffle();
+      shufflePrompts();
       setShufflePhase('incoming');
     }, SHUFFLE_EXIT_DURATION_MS);
     settleTimerRef.current = window.setTimeout(() => {
@@ -158,107 +120,123 @@ export function RecordingPrompts({
     }, SHUFFLE_TOTAL_DURATION_MS);
   };
 
-  return (
-    <div className="prompts-overlay">
-      {isToggleable && !isRevealed ? (
-        <button
-          type="button"
-          className={`overlay-chip prompts-toggle${isTriggerOpening ? ' prompts-toggle--opening' : ''}`}
-          onClick={handleReveal}
-          disabled={isTriggerOpening}
-          aria-expanded={false}
-          aria-controls="recording-prompts-card"
-        >
-          <Sparkles aria-hidden="true" />
-          Need an idea?
-        </button>
-      ) : null}
+  const handleToggle = (): void => {
+    if (!isRevealed) {
+      handleReveal();
+    } else {
+      handleShuffle();
+    }
+  };
 
-      {isRevealed ? (
-        <>
-          {isToggleable ? (
-            <button
-              type="button"
-              className="prompts-backdrop"
-              onClick={handleClose}
-              disabled={isCardClosing}
-              aria-label="Close idea bank"
-              tabIndex={-1}
-            />
-          ) : null}
-          <section
-            id="recording-prompts-card"
-            className={cardClassName}
-            aria-labelledby="recording-prompts-title"
-            aria-busy={isShuffling || isCardClosing}
-          >
-            <div className="prompts-card-heading">
-              <div>
-                <div className="prompts-card-rule" aria-hidden="true">
-                  <span />
-                  <Heart />
-                  <span />
-                </div>
-                <h2 id="recording-prompts-title">Some ideas to talk about</h2>
-              </div>
-              {isToggleable ? (
-                <button
-                  type="button"
-                  className="prompts-close"
-                  onClick={handleClose}
-                  disabled={isCardClosing}
-                  aria-label="Close idea bank"
-                >
-                  <X aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-            <ul aria-live="polite">
-              {prompts.map((prompt, index) => (
-                <li
-                  key={prompt}
-                  className={lockedPromptSet.has(prompt) ? 'is-locked' : undefined}
-                  style={
-                    {
-                      animationDelay: `${index * PROMPT_ROW_STAGGER_MS}ms`
-                    } as CSSProperties
-                  }
-                >
-                  <span aria-hidden="true">0{index + 1}</span>
-                  <p>{prompt}</p>
-                  {onTogglePromptLock ? (
-                    <button
-                      type="button"
-                      className="prompt-lock"
-                      onClick={() => onTogglePromptLock(prompt)}
-                      disabled={isShuffling}
-                      aria-label={`${lockedPromptSet.has(prompt) ? 'Unlock' : 'Lock'} idea: ${prompt}`}
-                      aria-pressed={lockedPromptSet.has(prompt)}
-                    >
-                      {lockedPromptSet.has(prompt) ? (
-                        <Lock aria-hidden="true" />
-                      ) : (
-                        <LockOpen aria-hidden="true" />
-                      )}
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {onShuffle ? (
+  const handleTogglePromptLock = (prompt: string): void => {
+    setLockedPrompts((current) =>
+      current.includes(prompt)
+        ? current.filter((candidate) => candidate !== prompt)
+        : [...current, prompt]
+    );
+  };
+
+  useEffect(() => {
+    if (!isRevealed) {
+      return undefined;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        handleClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleClose, isRevealed]);
+
+  useEffect(() => {
+    const wasRevealed = wasRevealedForTriggerRef.current;
+    wasRevealedForTriggerRef.current = isRevealed;
+
+    if (!wasRevealed || isRevealed) {
+      return undefined;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      triggerRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isRevealed]);
+
+  return (
+    <div
+      className={`prompts-overlay prompts-overlay--rail${isRevealAnimating ? ' prompts-overlay--revealing' : ''}`}
+    >
+      <section
+        id="recording-prompts-card"
+        className={cardClassName}
+        aria-labelledby="recording-prompts-title"
+        aria-busy={isShuffling}
+        aria-hidden={!isRevealed}
+        inert={!isRevealed}
+      >
+        <div className="prompts-card-heading">
+          <div>
+            <h2 id="recording-prompts-title">Ideas</h2>
+          </div>
+        </div>
+        <ul aria-live="polite">
+          {prompts.map((prompt, index) => (
+            <li
+              key={prompt}
+              className={lockedPromptSet.has(prompt) ? 'is-locked' : undefined}
+              style={
+                {
+                  animationDelay: `${index * PROMPT_ROW_STAGGER_MS}ms`
+                } as CSSProperties
+              }
+            >
+              <p>{prompt}</p>
               <button
                 type="button"
-                className="prompts-shuffle"
-                onClick={handleShuffle}
-                disabled={isShuffling || areAllPromptsLocked}
+                className="prompt-lock"
+                onClick={() => handleTogglePromptLock(prompt)}
+                disabled={isShuffling}
+                aria-label={`${lockedPromptSet.has(prompt) ? 'Unlock' : 'Lock'} idea: ${prompt}`}
+                aria-pressed={lockedPromptSet.has(prompt)}
               >
-                <RefreshCw aria-hidden="true" />
-                {areAllPromptsLocked ? 'All ideas locked' : 'More ideas'}
+                {lockedPromptSet.has(prompt) ? (
+                  <Lock aria-hidden="true" />
+                ) : (
+                  <LockOpen aria-hidden="true" />
+                )}
               </button>
-            ) : null}
-          </section>
-        </>
-      ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`overlay-chip prompts-toggle${isRevealed ? ' prompts-toggle--active' : ''}`}
+        onClick={handleToggle}
+        aria-label={
+          !isRevealed
+            ? 'Show message ideas'
+            : areAllPromptsLocked
+              ? 'All message ideas are locked'
+              : 'Show more message ideas'
+        }
+        aria-expanded={isRevealed}
+        aria-controls="recording-prompts-card"
+      >
+        <span className="prompts-toggle-icon" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="prompts-toggle-copy">
+          <strong>{isRevealed ? '(MORE) ' : ''}Ideas</strong>
+        </span>
+        <span className="prompts-toggle-led" aria-hidden="true" />
+      </button>
     </div>
   );
 }

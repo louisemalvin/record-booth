@@ -5,6 +5,13 @@ import {
   reshuffleRecordingPrompts
 } from './recording-prompts';
 
+describe('RECORDING_PROMPT_POOL', () => {
+  it('contains 100 distinct questions', () => {
+    expect(RECORDING_PROMPT_POOL).toHaveLength(100);
+    expect(new Set(RECORDING_PROMPT_POOL)).toHaveLength(100);
+  });
+});
+
 describe('drawRecordingPrompts', () => {
   it('draws three unique prompts from the pool', () => {
     const prompts = drawRecordingPrompts(() => 0.25);
