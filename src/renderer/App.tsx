@@ -162,18 +162,28 @@ export function App(): ReactElement {
   useEffect(() => {
     let mounted = true;
 
-    void window.booth
-      .loadSettings()
-      .then((loadedSettings) => {
-        if (!mounted) {
-          return;
-        }
+    void (async () => {
+      let loadedSettings: AppSettings;
 
-        setSettings(loadedSettings);
-        return window.booth.recoverIncompleteRecordings();
-      })
-      .then((recovery) => {
-        if (!mounted || !recovery) {
+      try {
+        loadedSettings = await window.booth.loadSettings();
+      } catch (error) {
+        if (mounted) {
+          setSettingsError(`Could not load settings: ${describeError(error)}`);
+        }
+        return;
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setSettings(loadedSettings);
+
+      try {
+        const recovery = await window.booth.recoverIncompleteRecordings();
+
+        if (!mounted) {
           return;
         }
 
@@ -185,14 +195,14 @@ export function App(): ReactElement {
             : 'Empty recording files cleaned up';
           setRecoveryNotice(`${recoveredText}.`);
         }
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (mounted) {
           setRecoveryError(
             `An incomplete recording could not be recovered: ${describeError(error)}`
           );
         }
-      });
+      }
+    })();
 
     return () => {
       mounted = false;
