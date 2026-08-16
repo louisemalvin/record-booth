@@ -21,7 +21,7 @@ Commit `b3c10ae` is the verified baseline recorder lifecycle fix and includes:
 
 Retain that work and treat it as the baseline for this contract. It fixes an effect-cleanup regression that could stop a new recording shortly after the Ready-to-Recording transition. Extend its coverage for the additional lifecycle cases below; do not revert it or reimplement the same fix through another parallel path.
 
-Obsolete untracked redesign tasks and HTML prototypes were removed before this baseline so they cannot be mistaken for current requirements. Do not recreate or use them as implementation guidance. The current application plus the two 2026-08-16 reliability contracts are authoritative.
+Obsolete redesign tasks and HTML prototypes were removed from the working tree so they cannot be mistaken for current requirements. Do not recreate or use them as implementation guidance. The current application plus the two 2026-08-16 reliability contracts are authoritative.
 
 Before each commit, inspect the exact diff and stage only files belonging to that coherent change. Do not apply repository-wide formatting or dependency churn.
 
