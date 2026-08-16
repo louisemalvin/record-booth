@@ -847,44 +847,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
   line-height: 1.35;
 }
 
-.recording-badge {
-  position: absolute;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-viewfinder) 80%, transparent);
-  color: var(--color-paper);
-  backdrop-filter: blur(10px);
-}
-
-.recording-badge {
-  top: var(--overlay-inset);
-  left: var(--overlay-inset);
-  gap: 0.6rem;
-  padding: 0.55rem 0.82rem;
-  font-family: var(--font-instrument);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--color-record) 68%, transparent);
-}
-
-.record-dot {
-  display: inline-block;
-  width: 0.65rem;
-  height: 0.65rem;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-record);
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-record) 20%, transparent);
-}
-
-.recording-badge .record-dot {
-  animation: recording-dot-pulse 1.4s ease-in-out infinite;
-}
-
 .microphone-bars {
   display: flex;
   height: 1.35rem;
@@ -1030,40 +992,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.prompts-toggle::after {
-  position: absolute;
-  top: -55%;
-  bottom: -55%;
-  left: -52%;
-  z-index: 2;
-  width: 42%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(255 253 248 / 0.2) 22%,
-    rgb(255 253 248 / 0.9) 50%,
-    color-mix(in srgb, var(--color-amber-soft) 80%, white) 58%,
-    transparent
-  );
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  transform: skewX(-18deg);
-  animation: prompts-toggle-shine 4s ease-in-out 520ms infinite;
-  will-change: opacity, transform;
-}
-
-.prompts-toggle svg {
-  position: relative;
-  z-index: 1;
-  width: 0.9rem;
-  height: 0.9rem;
-  color: var(--color-amber-soft);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-amber-soft) 28%, transparent));
-  stroke-width: 2;
-  animation: prompts-toggle-sparkle 4s ease-in-out 520ms infinite;
-}
-
 .prompts-toggle:hover {
   background: color-mix(
     in srgb,
@@ -1098,7 +1026,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
     0 18px 40px rgb(10 15 11 / 0.48);
   text-align: left;
   pointer-events: auto;
-  animation: prompts-card-enter 180ms var(--ease-standard) both;
   transform-origin: top right;
 }
 
@@ -1157,14 +1084,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
 
 .prompts-card li:last-child {
   border-bottom: 0;
-}
-
-.prompts-card li > span {
-  color: var(--color-amber-soft);
-  font-family: var(--font-instrument);
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
 }
 
 .prompts-card li p {
@@ -1233,78 +1152,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
 }
 
 
-@keyframes shutter-attention-ring {
-  0% {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-
-  8% {
-    opacity: 0.78;
-    transform: scale(1);
-  }
-
-  24% {
-    opacity: 0;
-    transform: scale(1.12);
-  }
-
-  25%,
-  100% {
-    opacity: 0;
-    transform: scale(1.12);
-  }
-}
-
-@keyframes prompts-toggle-shine {
-  0%,
-  42% {
-    opacity: 0;
-    transform: translateX(0) skewX(-18deg);
-  }
-
-  49% {
-    opacity: 1;
-  }
-
-  65% {
-    opacity: 0.95;
-    transform: translateX(470%) skewX(-18deg);
-  }
-
-  71%,
-  100% {
-    opacity: 0;
-    transform: translateX(470%) skewX(-18deg);
-  }
-}
-
-@keyframes prompts-toggle-sparkle {
-  0%,
-  43%,
-  71%,
-  100% {
-    filter: drop-shadow(
-      0 0 4px color-mix(in srgb, var(--color-amber-soft) 28%, transparent)
-    );
-    transform: scale(1) rotate(0);
-  }
-
-  55% {
-    filter:
-      brightness(1.8)
-      drop-shadow(0 0 8px color-mix(in srgb, var(--color-amber-soft) 78%, transparent));
-    transform: scale(1.32) rotate(16deg);
-  }
-
-  64% {
-    filter:
-      brightness(1.35)
-      drop-shadow(0 0 6px color-mix(in srgb, var(--color-amber-soft) 56%, transparent));
-    transform: scale(1.08) rotate(-7deg);
-  }
-}
-
 @keyframes prompt-ticket-out {
   from {
     opacity: 1;
@@ -1336,29 +1183,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
 
   to {
     opacity: 1;
-  }
-}
-
-@keyframes prompts-refresh-spin {
-  from {
-    transform: rotate(0);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes recording-dot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-record) 20%, transparent);
-  }
-
-  50% {
-    opacity: 0.62;
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-record) 9%, transparent);
   }
 }
 
@@ -2027,13 +1851,6 @@ html[data-guest-transition="opening"] .guest-machine-card::after {
     transform: none !important;
   }
 
-  .prompts-toggle::after {
-    animation: none !important;
-  }
-
-  .prompts-toggle::after {
-    display: none;
-  }
 }
 
 
@@ -2335,38 +2152,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   pointer-events: none;
 }
 
-.camera-recovery-status {
-  position: absolute;
-  z-index: 8;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--color-paper) 24%, transparent);
-  border-radius: 999px;
-  padding: 0.7rem 1rem;
-  background: color-mix(in srgb, var(--color-viewfinder) 88%, transparent);
-  box-shadow: 0 12px 30px rgb(8 12 9 / 0.38);
-  color: var(--color-paper);
-  font-family: var(--font-instrument);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  transform: translate(-50%, -50%);
-  backdrop-filter: blur(12px);
-}
-
-.camera-recovery-status span {
-  width: 0.85rem;
-  height: 0.85rem;
-  border: 2px solid color-mix(in srgb, var(--color-paper) 28%, transparent);
-  border-top-color: var(--color-paper);
-  border-radius: 50%;
-  animation: loading-spin 750ms linear infinite;
-}
-
 /* Physical right-rail controls */
 .session-rail-controls,
 .end-controls {
@@ -2432,14 +2217,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   font-weight: 600;
   letter-spacing: -0.055em;
   line-height: 0.9;
-}
-
-.rail-hint {
-  margin: 0.55rem 0 0;
-  color: var(--color-camera-ink-muted);
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  font-style: italic;
 }
 
 .rail-divider {
@@ -2591,464 +2368,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   letter-spacing: 0.04em;
 }
 
-/* Idea Bank remains a real rail control; its existing shuffle/lock behavior is unchanged. */
-.prompts-overlay--rail {
-  position: relative;
-  z-index: 5;
-  inset: auto;
-  width: 100%;
-  align-self: end;
-  margin-top: clamp(0.7rem, 1.5vh, 0.95rem);
-  pointer-events: auto;
-}
-
-.prompts-overlay--rail .prompts-toggle {
-  position: relative;
-  top: auto;
-  right: auto;
-  display: inline-flex;
-  width: 100%;
-  min-height: 52px;
-  justify-content: flex-start;
-  gap: 0.65rem;
-  border: 1px solid var(--color-camera-ink-muted);
-  border-radius: var(--radius-xs);
-  padding: 0.42rem 0.65rem;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-paper) 34%, var(--color-camera-panel)),
-    color-mix(in srgb, var(--color-paper) 12%, var(--color-camera-panel))
-  );
-  box-shadow:
-    0 3px 0 color-mix(in srgb, var(--color-camera-ink) 34%, var(--color-camera-panel)),
-    0 7px 14px rgb(35 51 40 / 0.14),
-    inset 0 1px 0 rgb(255 253 248 / 0.46);
-  color: var(--color-camera-ink);
-  font-family: var(--font-instrument);
-  text-transform: none;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-
-.prompts-overlay--rail .prompts-toggle::after {
-  display: none;
-}
-
-.prompts-overlay--rail .prompts-toggle svg {
-  box-sizing: content-box;
-  width: 0.9rem;
-  height: 0.9rem;
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--color-amber-dark) 72%, transparent);
-  border-radius: 3px;
-  padding: 0.32rem;
-  background: color-mix(in srgb, var(--color-amber-soft) 38%, transparent);
-  color: var(--color-amber-dark);
-  filter: none;
-  animation: none;
-}
-
-.prompts-overlay--rail .prompts-toggle-copy {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 0.08rem;
-  text-align: left;
-}
-
-.prompts-overlay--rail .prompts-toggle-copy strong {
-  overflow: hidden;
-  color: var(--color-camera-ink);
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.prompts-overlay--rail .prompts-toggle:hover:not(:disabled) {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-paper) 46%, var(--color-camera-panel)),
-    color-mix(in srgb, var(--color-paper) 18%, var(--color-camera-panel))
-  );
-  box-shadow:
-    0 4px 0 color-mix(in srgb, var(--color-camera-ink) 34%, var(--color-camera-panel)),
-    0 9px 18px rgb(35 51 40 / 0.17),
-    inset 0 1px 0 rgb(255 253 248 / 0.58);
-  transform: translateY(-1px);
-}
-
-.prompts-overlay--rail .prompts-toggle:active:not(:disabled) {
-  box-shadow:
-    0 1px 0 color-mix(in srgb, var(--color-camera-ink) 38%, var(--color-camera-panel)),
-    0 4px 9px rgb(35 51 40 / 0.12),
-    inset 0 1px 0 rgb(255 253 248 / 0.4);
-  transform: translateY(2px);
-}
-
-.prompts-overlay--rail .prompts-backdrop {
-  position: fixed;
-  z-index: 1;
-  inset: 0;
-}
-
-.prompts-overlay--rail .prompts-card {
-  top: auto;
-  right: 0;
-  bottom: calc(100% + 0.8rem);
-  width: min(22rem, calc(100vw - 2rem));
-  max-height: min(70vh, 32rem);
-  gap: 0.8rem;
-  overflow: auto;
-  border: 1px solid var(--color-camera-ink-muted);
-  border-radius: var(--radius-xs);
-  padding: 1rem;
-  background:
-    linear-gradient(90deg, var(--color-amber-dark), var(--color-amber)) top / 100% 4px no-repeat,
-    linear-gradient(145deg, var(--color-control), var(--color-paper-muted));
-  box-shadow:
-    0 5px 0 color-mix(in srgb, var(--color-camera-ink) 38%, var(--color-camera-panel)),
-    0 18px 34px rgb(16 27 19 / 0.28),
-    inset 0 1px 0 rgb(255 253 248 / 0.82);
-  color: var(--color-camera-ink);
-  transform-origin: bottom right;
-}
-
-.prompts-overlay--rail .prompts-card-heading {
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 0.15rem 0 0.85rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-camera-ink) 26%, transparent);
-}
-
-.prompts-overlay--rail .prompts-card-kicker {
-  margin: 0 0 0.4rem;
-  color: var(--color-amber-dark);
-  font-family: var(--font-instrument);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.17em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.prompts-overlay--rail .prompts-card h2 {
-  color: var(--color-camera-ink);
-  font-family: var(--font-display);
-  font-size: 1.65rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 0.95;
-}
-
-.prompts-overlay--rail .prompts-card-guidance {
-  margin: 0.45rem 0 0;
-  color: var(--color-camera-ink-muted);
-  font-size: 0.68rem;
-  line-height: 1.35;
-}
-
-.prompts-overlay--rail .prompts-close {
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--color-camera-ink-muted);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-paper) 52%, transparent);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--color-camera-ink) 24%, transparent);
-  color: var(--color-camera-ink);
-}
-
-.prompts-overlay--rail .prompts-close:hover:not(:disabled) {
-  border-color: var(--color-camera-ink);
-  background: var(--color-paper);
-  color: var(--color-camera-ink);
-  transform: translateY(-1px);
-}
-
-.prompts-overlay--rail .prompts-card ul {
-  display: grid;
-  gap: 0.45rem;
-  overflow: visible;
-  border: 0;
-  padding: 0;
-}
-
-.prompts-overlay--rail .prompts-card li {
-  min-height: 3.35rem;
-  grid-template-columns: 1.8rem minmax(0, 1fr) 2rem;
-  gap: 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 25%, transparent);
-  border-radius: 4px;
-  padding: 0.45rem 0.5rem;
-  background: color-mix(in srgb, var(--color-paper) 78%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 253 248 / 0.72);
-  color: var(--color-camera-ink);
-  font-size: 0.78rem;
-}
-
-.prompts-overlay--rail .prompts-card li.is-locked {
-  border-color: color-mix(in srgb, var(--color-amber-dark) 60%, transparent);
-  background: color-mix(in srgb, var(--color-amber-soft) 32%, var(--color-paper));
-}
-
-.prompts-overlay--rail .prompts-card li > span {
-  display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-amber-dark) 58%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-amber-soft) 34%, transparent);
-  color: var(--color-amber-dark);
-  font-size: 0.62rem;
-}
-
-.prompts-overlay--rail .prompts-card li p {
-  height: auto;
-  color: var(--color-camera-ink);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.prompts-overlay--rail .prompt-lock {
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 38%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-paper) 54%, transparent);
-  color: var(--color-camera-ink-muted);
-}
-
-.prompts-overlay--rail .prompt-lock:hover:not(:disabled) {
-  border-color: var(--color-amber-dark);
-  background: var(--color-paper);
-  color: var(--color-amber-dark);
-}
-
-.prompts-overlay--rail .prompt-lock[aria-pressed="true"] {
-  border-color: var(--color-amber-dark);
-  background: var(--color-amber-soft);
-  color: var(--color-amber-dark);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-paper) 56%, transparent);
-}
-
-.prompts-overlay--rail .prompts-shuffle {
-  width: 100%;
-  min-height: 42px;
-  justify-content: center;
-  border: 1px solid var(--color-camera-ink-muted);
-  border-radius: 4px;
-  padding: 0.55rem 0.75rem;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-paper) 72%, var(--color-camera-panel)),
-    color-mix(in srgb, var(--color-paper) 38%, var(--color-camera-panel))
-  );
-  box-shadow:
-    0 3px 0 color-mix(in srgb, var(--color-camera-ink) 30%, var(--color-camera-panel)),
-    inset 0 1px 0 rgb(255 253 248 / 0.72);
-  color: var(--color-camera-ink);
-  font-family: var(--font-instrument);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.prompts-overlay--rail .prompts-shuffle:hover:not(:disabled) {
-  border-color: var(--color-camera-ink);
-  background: var(--color-paper);
-  color: var(--color-camera-ink);
-  transform: translateY(-1px);
-}
-
-/* Ideas stay docked to the lower CRT edge and never cover the control rail. */
-.prompts-overlay--guide {
-  z-index: 9;
-  pointer-events: none;
-}
-
-.prompts-overlay--guide .prompts-backdrop {
-  display: none;
-}
-
-.prompts-overlay--guide .prompts-card,
-.prompts-overlay--guide .prompts-card--locked {
-  top: auto;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  width: 100%;
-  max-height: none;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.65rem;
-  overflow: visible;
-  border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-camera-ink) 58%, transparent);
-  border-radius: 0;
-  padding: 0.65rem 0.75rem;
-  background:
-    linear-gradient(90deg, var(--color-amber-dark), var(--color-amber)) top / 100% 3px no-repeat,
-    color-mix(in srgb, var(--color-camera-panel) 92%, var(--color-paper));
-  box-shadow:
-    0 -10px 24px rgb(10 19 13 / 0.28),
-    inset 0 1px 0 rgb(255 253 248 / 0.35);
-  color: var(--color-camera-ink);
-  opacity: 1;
-  pointer-events: auto;
-  animation: none;
-  transform: none;
-}
-
-.prompts-overlay--guide .prompts-card--closing {
-  animation: none;
-}
-
-.prompts-overlay--guide .prompts-card-heading {
-  display: flex;
-  min-width: 4.1rem;
-  height: 100%;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.15rem 0.65rem 0.15rem 0;
-  border-right: 1px solid color-mix(in srgb, var(--color-camera-ink) 28%, transparent);
-}
-
-.prompts-overlay--guide .prompts-card h2 {
-  margin: 0;
-  color: var(--color-camera-ink);
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-
-.prompts-overlay--guide .prompts-close {
-  width: 1.8rem;
-  height: 1.8rem;
-  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 48%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-paper) 45%, transparent);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--color-camera-ink) 22%, transparent);
-  color: var(--color-camera-ink);
-}
-
-.prompts-overlay--guide .prompts-close:hover:not(:disabled) {
-  border-color: var(--color-camera-ink);
-  background: var(--color-paper);
-  color: var(--color-camera-ink);
-}
-
-.prompts-overlay--guide .prompts-card ul {
-  display: grid;
-  min-width: 0;
-  align-self: stretch;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.45rem;
-  overflow: visible;
-  border: 0;
-  padding: 0;
-}
-
-.prompts-overlay--guide .prompts-card li {
-  display: grid;
-  min-width: 0;
-  min-height: 3.65rem;
-  grid-template-columns: 1.35rem minmax(0, 1fr) auto;
-  gap: 0.4rem;
-  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 25%, transparent);
-  border-radius: 4px;
-  padding: 0.4rem;
-  background: color-mix(in srgb, var(--color-paper) 82%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 253 248 / 0.72);
-  color: var(--color-camera-ink);
-}
-
-.prompts-overlay--guide .prompts-card li.is-locked {
-  border-color: color-mix(in srgb, var(--color-amber-dark) 58%, transparent);
-  background: color-mix(in srgb, var(--color-amber-soft) 28%, var(--color-paper));
-}
-
-.prompts-overlay--guide .prompts-card li > span {
-  align-self: start;
-  color: var(--color-amber-dark);
-  font-family: var(--font-instrument);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.prompts-overlay--guide .prompts-card li p {
-  display: flex;
-  height: auto;
-  min-width: 0;
-  align-items: center;
-  margin: 0;
-  color: var(--color-camera-ink);
-  font-size: clamp(0.66rem, 0.72vw, 0.76rem);
-  font-weight: 600;
-  line-height: 1.22;
-}
-
-.prompts-overlay--guide .prompt-lock {
-  width: 1.65rem;
-  height: 1.65rem;
-  border: 1px solid color-mix(in srgb, var(--color-camera-ink) 34%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--color-paper) 54%, transparent);
-  color: var(--color-camera-ink-muted);
-}
-
-.prompts-overlay--guide .prompt-lock:hover:not(:disabled) {
-  border-color: var(--color-amber-dark);
-  background: var(--color-paper);
-  color: var(--color-amber-dark);
-}
-
-.prompts-overlay--guide .prompt-lock[aria-pressed="true"] {
-  border-color: var(--color-amber-dark);
-  background: var(--color-amber-soft);
-  color: var(--color-amber-dark);
-}
-
-.prompts-overlay--guide .prompts-shuffle {
-  width: 4.2rem;
-  min-height: 100%;
-  align-self: stretch;
-  justify-content: center;
-  flex-direction: column;
-  gap: 0.3rem;
-  border: 1px solid var(--color-camera-ink-muted);
-  border-radius: 4px;
-  padding: 0.45rem;
-  background: color-mix(in srgb, var(--color-paper) 38%, var(--color-camera-panel));
-  box-shadow:
-    0 2px 0 color-mix(in srgb, var(--color-camera-ink) 28%, var(--color-camera-panel)),
-    inset 0 1px 0 rgb(255 253 248 / 0.5);
-  color: var(--color-camera-ink);
-  font-family: var(--font-ui);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.prompts-overlay--guide .prompts-shuffle:hover:not(:disabled) {
-  border-color: var(--color-camera-ink);
-  background: var(--color-paper);
-  color: var(--color-camera-ink);
-}
-
 /* Ideas use a hardware button on the rail and an on-screen display inside the CRT. */
 .prompts-overlay--rail {
   margin-top: clamp(0.75rem, 1.7vh, 1.1rem);
@@ -3073,10 +2392,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   color: var(--color-camera-ink);
   isolation: auto;
   text-transform: none;
-}
-
-.prompts-overlay--rail .prompts-toggle::after {
-  display: none;
 }
 
 .prompts-toggle-icon {
@@ -3155,213 +2470,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   border-color: var(--color-amber-dark);
   background: var(--color-amber);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-amber) 14%, transparent);
-}
-
-.prompts-overlay--guide {
-  z-index: 9;
-  pointer-events: none;
-}
-
-.prompts-overlay--guide .prompts-card,
-.prompts-overlay--guide .prompts-card--locked {
-  top: auto;
-  right: auto;
-  bottom: clamp(0.75rem, 2vw, 1.4rem);
-  left: clamp(0.75rem, 2vw, 1.4rem);
-  display: grid;
-  width: min(27rem, calc(100% - clamp(1.5rem, 4vw, 2.8rem)));
-  max-height: calc(100% - clamp(1.5rem, 4vw, 2.8rem));
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.7rem;
-  overflow: auto;
-  border: 1px solid color-mix(in srgb, var(--color-paper) 30%, transparent);
-  border-radius: 2px;
-  padding: 0.9rem;
-  background:
-    linear-gradient(90deg, var(--color-amber), var(--color-amber-soft)) top / 100% 2px no-repeat,
-    color-mix(in srgb, var(--color-viewfinder) 94%, transparent);
-  box-shadow: none;
-  color: var(--color-paper);
-  opacity: 1;
-  pointer-events: auto;
-  animation: prompts-osd-enter 140ms var(--ease-standard) both;
-  transform: none;
-  transform-origin: bottom left;
-  backdrop-filter: blur(8px);
-}
-
-.prompts-overlay--guide .prompts-card--reference {
-  width: min(29rem, calc(100% - clamp(1.5rem, 4vw, 2.8rem)));
-  gap: 0.55rem;
-  padding: 0.75rem 0.85rem;
-}
-
-.prompts-overlay--guide .prompts-card:focus-visible {
-  outline: 2px solid var(--color-amber-soft);
-  outline-offset: -3px;
-}
-
-.prompts-overlay--guide .prompts-card--closing {
-  animation: none;
-}
-
-.prompts-overlay--guide .prompts-card-heading {
-  display: flex;
-  min-width: 0;
-  height: auto;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-direction: row;
-  gap: 1rem;
-  border: 0;
-  padding: 0;
-}
-
-.prompts-overlay--guide .prompts-card-kicker {
-  margin: 0 0 0.24rem;
-  color: color-mix(in srgb, var(--color-amber-soft) 82%, transparent);
-  font-family: var(--font-instrument);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.prompts-overlay--guide .prompts-card h2 {
-  margin: 0;
-  color: var(--color-paper);
-  font-family: var(--font-instrument);
-  font-size: 0.92rem;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  line-height: 1.1;
-  text-transform: uppercase;
-}
-
-.prompts-overlay--guide .prompts-close {
-  width: 1.8rem;
-  height: 1.8rem;
-  border: 1px solid color-mix(in srgb, var(--color-paper) 28%, transparent);
-  border-radius: 2px;
-  background: transparent;
-  box-shadow: none;
-  color: color-mix(in srgb, var(--color-paper) 68%, transparent);
-}
-
-.prompts-overlay--guide .prompts-close:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--color-paper) 56%, transparent);
-  background: color-mix(in srgb, var(--color-paper) 8%, transparent);
-  color: var(--color-paper);
-}
-
-.prompts-overlay--guide .prompts-card ul {
-  display: grid;
-  min-width: 0;
-  align-self: stretch;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  overflow: visible;
-  border: 1px solid color-mix(in srgb, var(--color-paper) 16%, transparent);
-  padding: 0;
-}
-
-.prompts-overlay--guide .prompts-card li {
-  display: grid;
-  min-width: 0;
-  min-height: 2.7rem;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem;
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-paper) 12%, transparent);
-  border-left: 3px solid transparent;
-  border-radius: 0;
-  padding: 0.5rem 0.55rem 0.5rem 0.65rem;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-paper);
-}
-
-.prompts-overlay--guide .prompts-card li:last-child {
-  border-bottom: 0;
-}
-
-.prompts-overlay--guide .prompts-card li.is-locked {
-  border-left-color: var(--color-amber);
-  background: color-mix(in srgb, var(--color-amber-soft) 8%, transparent);
-}
-
-.prompts-overlay--guide .prompts-card li p {
-  display: block;
-  height: auto;
-  min-width: 0;
-  margin: 0;
-  color: color-mix(in srgb, var(--color-paper) 88%, transparent);
-  font-family: var(--font-ui);
-  font-size: clamp(0.76rem, 0.82vw, 0.88rem);
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-.prompts-overlay--guide .prompt-lock {
-  width: 1.85rem;
-  height: 1.85rem;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: color-mix(in srgb, var(--color-paper) 48%, transparent);
-}
-
-.prompts-overlay--guide .prompt-lock:hover:not(:disabled) {
-  border: 0;
-  background: color-mix(in srgb, var(--color-paper) 9%, transparent);
-  color: var(--color-paper);
-}
-
-.prompts-overlay--guide .prompt-lock[aria-pressed="true"] {
-  border: 0;
-  background: color-mix(in srgb, var(--color-amber-soft) 12%, transparent);
-  color: var(--color-amber-soft);
-}
-
-.prompts-overlay--guide .prompts-shuffle {
-  width: auto;
-  min-height: 2rem;
-  align-self: auto;
-  justify-self: start;
-  flex-direction: row;
-  gap: 0.45rem;
-  border: 1px solid color-mix(in srgb, var(--color-paper) 28%, transparent);
-  border-radius: 2px;
-  padding: 0.42rem 0.58rem;
-  background: transparent;
-  box-shadow: none;
-  color: color-mix(in srgb, var(--color-paper) 74%, transparent);
-  font-family: var(--font-instrument);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.prompts-overlay--guide .prompts-shuffle:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--color-amber-soft) 62%, transparent);
-  background: color-mix(in srgb, var(--color-amber-soft) 8%, transparent);
-  color: var(--color-paper);
-  transform: none;
-}
-
-@keyframes prompts-osd-enter {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* Approved ending #end-1 */
@@ -3682,15 +2790,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
     min-width: 10rem;
   }
 
-  .prompts-overlay--guide .prompts-card,
-  .prompts-overlay--guide .prompts-card--locked,
-  .prompts-overlay--guide .prompts-card--reference {
-    bottom: 0.75rem;
-    left: 0.75rem;
-    width: min(25rem, calc(100% - 1.5rem));
-    max-height: calc(100% - 1.5rem);
-  }
-
   .end-letter--approved {
     width: min(90%, 52rem);
   }
@@ -3750,10 +2849,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
     font-size: 2.8rem;
   }
 
-  .rail-hint {
-    display: none;
-  }
-
   .record-action-label {
     font-size: 0.78rem;
   }
@@ -3765,22 +2860,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
 
   .session-rail-controls .prompts-overlay--rail {
     min-width: 8.5rem;
-  }
-
-  .prompts-overlay--guide .prompts-card,
-  .prompts-overlay--guide .prompts-card--locked,
-  .prompts-overlay--guide .prompts-card--reference {
-    bottom: 0.5rem;
-    left: 0.5rem;
-    width: calc(100% - 1rem);
-    max-height: calc(100% - 1rem);
-    gap: 0.5rem;
-    padding: 0.65rem;
-  }
-
-  .prompts-overlay--guide .prompts-card li {
-    min-height: 2.35rem;
-    padding-block: 0.38rem;
   }
 
   .end-letter--approved {
@@ -3844,22 +2923,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
 
   .prompts-overlay--rail {
     margin-top: 0.75rem;
-  }
-
-  .prompts-overlay--guide .prompts-card,
-  .prompts-overlay--guide .prompts-card--locked,
-  .prompts-overlay--guide .prompts-card--reference {
-    bottom: 0.55rem;
-    left: 0.55rem;
-    width: min(24rem, calc(100% - 1.1rem));
-    max-height: calc(100% - 1.1rem);
-    gap: 0.45rem;
-    padding: 0.58rem 0.65rem;
-  }
-
-  .prompts-overlay--guide .prompts-card li {
-    min-height: 2.15rem;
-    padding-block: 0.3rem;
   }
 
   .letter-thank {
@@ -3932,9 +2995,7 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
     inset 0 1px 0 rgb(255 253 248 / 0.38);
 }
 
-.prompts-overlay--rail .prompts-card,
-.prompts-overlay--rail .prompts-card--locked,
-.prompts-overlay--rail .prompts-card--reference {
+.prompts-overlay--rail .prompts-card {
   position: relative;
   z-index: 1;
   top: auto;
@@ -4061,13 +3122,6 @@ html[data-crt-transition="opening"] .guest-machine-crt-switch-line {
   border-color: var(--color-amber-dark);
   background: var(--color-amber-soft);
   color: var(--color-amber-dark);
-}
-
-.prompts-overlay--rail .prompt-lock--indicator {
-  border-color: color-mix(in srgb, var(--color-amber-dark) 48%, transparent);
-  background: color-mix(in srgb, var(--color-amber-soft) 34%, var(--color-paper));
-  color: var(--color-amber-dark);
-  cursor: default;
 }
 
 .session-rail-controls .record-action-label {
