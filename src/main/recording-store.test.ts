@@ -4,6 +4,15 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RecordingStore } from './recording-store';
 
+const { rewriteWebmMetadata } = vi.hoisted(() => ({
+  rewriteWebmMetadata: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('./webm-metadata', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./webm-metadata')>()),
+  rewriteWebmMetadata
+}));
+
 const temporaryDirectories: string[] = [];
 const startedAt = '2026-07-30T10:20:30.000Z';
 const mimeType = 'video/webm;codecs=vp8,opus';
@@ -23,6 +32,7 @@ async function partialNames(directory: string): Promise<string[]> {
 }
 
 afterEach(async () => {
+  vi.clearAllMocks();
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) =>
       rm(directory, { recursive: true, force: true })
@@ -107,7 +117,27 @@ describe('RecordingStore', () => {
     expect(await readFile(path.join(directory, result.filename))).toEqual(
       Buffer.from([1, 2, 3, 4])
     );
+    expect(rewriteWebmMetadata).toHaveBeenCalledWith(expect.stringMatching(/\.webm\.part$/), 2_000);
     expect(await partialNames(directory)).toEqual([]);
+  });
+
+  it('preserves the partial recording when metadata finalization fails', async () => {
+    const directory = await createTemporaryDirectory();
+    rewriteWebmMetadata.mockRejectedValueOnce(new Error('invalid WebM'));
+    const store = new RecordingStore();
+    const { sessionId } = await store.startRecordingFile({ mimeType, startedAt }, directory);
+
+    await store.appendRecordingChunk(sessionId, 0, chunk(1, 2, 3, 4));
+    await expect(
+      store.finalizeRecordingFile({
+        sessionId,
+        durationMs: 2_000,
+        completion: 'complete'
+      })
+    ).rejects.toThrow('invalid WebM');
+
+    const partial = (await partialNames(directory))[0] ?? '';
+    expect(await readFile(path.join(directory, partial))).toEqual(Buffer.from([1, 2, 3, 4]));
   });
 
   it('finalizes an interrupted recording with an incomplete suffix', async () => {
@@ -224,6 +254,10 @@ describe('RecordingStore', () => {
       ''
     );
     await writeFile(path.join(directory, 'unrelated.webm.part'), Buffer.from([3]));
+    await writeFile(
+      path.join(directory, '.message-2026-07-30T10-20-32-000Z-123e4567-e89b-12d3-a456-426614174002.webm.part.metadata-rewrite'),
+      Buffer.from([4])
+    );
 
     const result = await new RecordingStore().recoverIncompleteRecordings(directory);
 

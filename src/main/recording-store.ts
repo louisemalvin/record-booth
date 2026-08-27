@@ -11,6 +11,7 @@ import type {
   StartRecordingFileRequest,
   StartRecordingFileResult
 } from '../shared/types';
+import { rewriteWebmMetadata, WEBM_METADATA_REWRITE_SUFFIX } from './webm-metadata';
 
 type RecordingFileHandle = Awaited<ReturnType<typeof open>>;
 
@@ -275,6 +276,7 @@ export class RecordingStore {
       await session.fileHandle.sync();
       await session.fileHandle.close();
       closed = true;
+      await rewriteWebmMetadata(session.partialPath, request.durationMs);
 
       // The handle is closed before rename so the final file is visible only
       // after all bytes have been flushed from the open partial.
@@ -404,6 +406,17 @@ export class RecordingStore {
 
     for (const entry of entries) {
       if (!entry.isFile()) {
+        continue;
+      }
+
+      if (entry.name.endsWith(WEBM_METADATA_REWRITE_SUFFIX)) {
+        const sourceName = entry.name.slice(0, -WEBM_METADATA_REWRITE_SUFFIX.length);
+
+        if (PARTIAL_FILE_PATTERN.test(sourceName)) {
+          await unlink(path.join(directory, entry.name)).catch((error: unknown) => {
+            console.warn(`Could not remove stale WebM metadata rewrite ${entry.name}.`, error);
+          });
+        }
         continue;
       }
 
