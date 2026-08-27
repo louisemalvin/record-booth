@@ -7,7 +7,7 @@ Offline-first Linux desktop prototype for recording short wedding guest video me
 - Linux with a working webcam and microphone
 - Node.js and npm
 - A desktop session with permission to access camera, microphone, and the selected output folder
-- The `zip` command if building the Forge ZIP distributable with `npm run make`
+- `dpkg`, `fakeroot`, and `zip` when building distributables with `npm run make`
 
 Chromium media permissions are requested when the app starts. On Linux, check the desktop session, PipeWire or PulseAudio configuration, and device permissions if a device is not listed.
 
@@ -30,7 +30,15 @@ npm run package
 npm run make
 ```
 
-`npm run make` produces a Linux ZIP distributable using Electron Forge. A Debian maker can be added on a packaging machine that provides `dpkg` and `fakeroot`.
+`npm run make` produces both an installable Debian package and a portable Linux ZIP under `out/make`. Build the package on Linux with `dpkg`, `fakeroot`, and `zip` installed.
+
+Install the generated package on Debian, Ubuntu, or another Debian-based system:
+
+```bash
+sudo apt install ./out/make/deb/x64/record-booth_1.0.0_amd64.deb
+```
+
+The package adds Wedding Message Booth to the desktop application menu. Uninstall it with `sudo apt remove record-booth`.
 
 ## Setup
 

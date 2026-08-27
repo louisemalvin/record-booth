@@ -1,13 +1,28 @@
 import type { ForgeConfig } from '@electron-forge/shared-types';
+import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerZIP } from '@electron-forge/maker-zip';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 
 const config: ForgeConfig = {
   packagerConfig: {
-    asar: true
+    asar: true,
+    executableName: 'record-booth'
   },
   rebuildConfig: {},
-  makers: [new MakerZIP({}, ['linux'])],
+  makers: [
+    new MakerDeb(
+      {
+        options: {
+          categories: ['AudioVideo', 'Video'],
+          genericName: 'Video message recorder',
+          icon: 'assets/icon.png',
+          section: 'video'
+        }
+      },
+      ['linux']
+    ),
+    new MakerZIP({}, ['linux'])
+  ],
   plugins: [
     new VitePlugin({
       build: [
