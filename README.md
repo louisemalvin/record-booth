@@ -1,6 +1,6 @@
 # Wedding Message Booth
 
-Offline-first Linux desktop prototype for recording short wedding guest video messages with a selected webcam and a separate USB microphone.
+Offline-first Linux desktop application for recording short wedding guest video messages with a selected webcam and a separate USB microphone.
 
 ## Requirements
 
@@ -77,10 +77,7 @@ Recordings are saved as uniquely named WebM files in the selected output directo
 
 On launch, app-owned non-empty partials are preserved as visible `-incomplete.webm` files and zero-byte partials are removed. Storage and recorder failures show a concise out-of-service reason and require restarting the booth after the cause is fixed. Device failures are the only automatic recovery path.
 
-The full hardware soak, microphone calibration, storage fault, and event-day procedure is in [docs/event-day-reliability.md](docs/event-day-reliability.md).
+## Current limitations
 
-## Known prototype limitations
-
-- Hardware-specific camera, USB, acoustic, thermal, and long-session behavior must still pass the documented soak on the intended event laptop.
 - Recordings remain WebM. There is no MP4 conversion, playback, retake, delete, gallery, upload, or backup flow.
 - Non-empty interrupted WebM files may be flagged by the recording verifier because preservation takes priority over pretending the file is complete.

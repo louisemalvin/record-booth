@@ -2,7 +2,7 @@
 
 ## Project
 
-Offline-first Linux desktop kiosk for wedding guests to record short video messages. Current stage: functional prototype validating device selection, recording, local saving, and kiosk flow.
+Offline-first Linux desktop kiosk for wedding guests to record short video messages.
 
 ## Stack
 
@@ -26,7 +26,6 @@ Offline-first Linux desktop kiosk for wedding guests to record short video messa
 - `src/main/`: privileged Electron window, kiosk, settings, and recording persistence code.
 - `src/preload/`: narrow, typed IPC bridge only.
 - `src/renderer/`: React state, browser media APIs, and basic Tailwind UI.
-- `.tasks/`: active implementation contracts and verification evidence.
 
 ## Known Traps
 
