@@ -56,11 +56,21 @@ export function createVideoTrackConstraints(
   deviceId: string
 ): MediaTrackConstraints {
   return {
-    deviceId: { exact: deviceId },
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    aspectRatio: { ideal: 16 / 9 },
-    frameRate: { ideal: 30, max: 30 }
+    deviceId: { exact: deviceId }
+  };
+}
+
+export function createPreferredVideoTrackConstraints(
+  capabilities: MediaTrackCapabilities
+): MediaTrackConstraints {
+  return {
+    ...(capabilities.width?.max
+      ? { width: { ideal: capabilities.width.max } }
+      : {}),
+    ...(capabilities.height?.max
+      ? { height: { ideal: capabilities.height.max } }
+      : {}),
+    aspectRatio: { ideal: 16 / 9 }
   };
 }
 

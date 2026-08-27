@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MEDIA_STREAM_OPEN_TIMEOUT_MS,
   createAudioTrackConstraints,
+  createPreferredVideoTrackConstraints,
   createVideoTrackConstraints,
   requestMediaStreamWithTimeout
 } from './media-stream';
@@ -55,23 +56,28 @@ describe('createVideoTrackConstraints', () => {
     expect(createVideoTrackConstraints('')).toMatchObject({ deviceId: { exact: '' } });
   });
 
-  it('uses the selected device with the preferred capture profile', () => {
+  it('does not force a resolution before inspecting the selected camera', () => {
     expect(createVideoTrackConstraints('camera-1')).toEqual({
-      deviceId: { exact: 'camera-1' },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      aspectRatio: { ideal: 16 / 9 },
-      frameRate: { ideal: 30, max: 30 }
+      deviceId: { exact: 'camera-1' }
     });
   });
 
-  it('keeps the configured capture profile during exact-device recovery', () => {
-    expect(createVideoTrackConstraints('camera-1')).toEqual({
-      deviceId: { exact: 'camera-1' },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      aspectRatio: { ideal: 16 / 9 },
-      frameRate: { ideal: 30, max: 30 }
+  it('derives the preferred resolution from the selected camera capabilities', () => {
+    expect(
+      createPreferredVideoTrackConstraints({
+        width: { min: 320, max: 1920 },
+        height: { min: 180, max: 1080 }
+      })
+    ).toEqual({
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      aspectRatio: { ideal: 16 / 9 }
+    });
+  });
+
+  it('does not invent dimensions when the camera does not report them', () => {
+    expect(createPreferredVideoTrackConstraints({})).toEqual({
+      aspectRatio: { ideal: 16 / 9 }
     });
   });
 });

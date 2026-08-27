@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { isReservedAudioDeviceId } from '../../shared/settings';
 import {
   createAudioTrackConstraints,
+  createPreferredVideoTrackConstraints,
   createVideoTrackConstraints,
   requestMediaStreamWithTimeout
 } from '../media-stream';
@@ -112,6 +113,15 @@ function useVideoStream(
 
         if (!track) {
           throw new Error('The selected camera did not provide a usable track.');
+        }
+
+        await track.applyConstraints(
+          createPreferredVideoTrackConstraints(track.getCapabilities())
+        );
+
+        if (disposed) {
+          stopStream(stream);
+          return;
         }
 
         track.contentHint = 'motion';

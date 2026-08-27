@@ -6,6 +6,8 @@ interface FakeTrack {
   kind: 'audio' | 'video';
   readyState: MediaStreamTrackState;
   addEventListener: ReturnType<typeof vi.fn>;
+  applyConstraints?: ReturnType<typeof vi.fn>;
+  getCapabilities?: () => MediaTrackCapabilities;
   removeEventListener: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
   getSettings?: () => MediaTrackSettings;
@@ -17,9 +19,14 @@ function track(kind: 'audio' | 'video'): FakeTrack {
     kind,
     readyState: 'live',
     addEventListener: vi.fn(),
+    applyConstraints: vi.fn().mockResolvedValue(undefined),
+    getCapabilities: () => ({
+      width: { min: 320, max: 1920 },
+      height: { min: 180, max: 1080 }
+    }),
     removeEventListener: vi.fn(),
     stop: vi.fn(),
-    getSettings: () => ({ width: 1280, height: 720, frameRate: 30 }),
+    getSettings: () => ({ width: 1920, height: 1080, frameRate: 30 }),
     contentHint: ''
   };
 }
@@ -60,9 +67,10 @@ describe('exact media stream selection', () => {
 
   it('requests exact camera and named microphone constraints without fallback', async () => {
     const requests: MediaStreamConstraints[] = [];
+    const videoTrack = track('video');
     const getUserMedia = vi.fn().mockImplementation(async (constraints: MediaStreamConstraints) => {
       requests.push(constraints);
-      return stream(constraints.video ? track('video') : track('audio'));
+      return stream(constraints.video ? videoTrack : track('audio'));
     });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
     const onTrackEnded = vi.fn();
@@ -81,14 +89,13 @@ describe('exact media stream selection', () => {
     });
 
     expect(requests).toContainEqual({
-      video: {
-        deviceId: { exact: 'camera-1' },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-        aspectRatio: { ideal: 16 / 9 },
-        frameRate: { ideal: 30, max: 30 }
-      },
+      video: { deviceId: { exact: 'camera-1' } },
       audio: false
+    });
+    expect(videoTrack.applyConstraints).toHaveBeenCalledWith({
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      aspectRatio: { ideal: 16 / 9 }
     });
     expect(requests).toContainEqual({
       video: false,
